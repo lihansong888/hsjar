@@ -15,3 +15,6 @@
 这不是修改宿主 APK 的启动 Activity，而是通过自定义爬虫 JAR 的初始化入口启动弹窗。因此，宿主必须实际调用 `com.github.catvod.spider.Init.init(Context)`，且传入有效 Context；未加载此 JAR 或不调用该入口的软件，不会被它控制。不能承诺所有 TVBox 分支/空壳软件都在启动瞬间弹窗。
 
 Android 侧使用原生 API，目标底包最低 SDK 为 16（Android 4.1）。实际运行仍需在不同宿主中测试。
+
+
+最近一次工程修订：加入构建产物大小检查，拒绝空 DEX/JAR；后续构建会对 JAR 内 classes.dex 做实际提取验证。
