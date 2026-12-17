@@ -53,7 +53,7 @@ public final class PopupManager {
                 public void onActivityPaused(Activity a) { if (current == a) current = null; }
                 public void onActivityStopped(Activity a) {}
                 public void onActivitySaveInstanceState(Activity a, android.os.Bundle b) {}
-                public void onActivityDestroyed(Activity a) {}
+                public void onActivityDestroyed(Activity a) { if (current == a) current = null; showing = false; }
             });
         }
         if (context instanceof Activity) fetchAndShow((Activity) context);
