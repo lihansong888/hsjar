@@ -1,0 +1,42 @@
+name: Build HSJAR
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'jar-overlay/**'
+      - '.github/workflows/build-jar.yml'
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout HSJAR overlay
+        uses: actions/checkout@v4
+        with:
+          path: overlay
+      - name: Checkout upstream base
+        uses: actions/checkout@v4
+        with:
+          repository: gzlinz2/TVBox-jar
+          ref: master
+          path: base
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
+          cache: gradle
+          cache-dependency-path: base/**/*.gradle
+      - name: Apply overlay
+        shell: pwsh
+        run: |
+          Copy-Item -Path overlay/jar-overlay/* -Destination base -Recurse -Force
+      - name: Build custom spider jar
+        shell: cmd
+        working-directory: base
+        run: buildAndGenJar.bat ec
+      - name: Upload JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: custom_spider-jar
+          path: |
+            base/jar/custom_spider.jar
+            base/jar/custom_spider.jar.md5
