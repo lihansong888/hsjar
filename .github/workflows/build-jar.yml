@@ -64,3 +64,5 @@ jobs:
           path: |
             base/jar/custom_spider.jar
             base/jar/custom_spider.jar.md5
+
+# Trigger a fresh build after optional proxy handler compatibility fix.
