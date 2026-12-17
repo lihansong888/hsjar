@@ -32,7 +32,7 @@ jobs:
       - name: Build custom spider jar
         shell: cmd
         working-directory: base
-        run: buildAndGenJar.bat ec
+        run: |\n          .\\gradlew.bat assembleRelease --no-daemon\n          .\\jar\\genJar.bat ec
       - name: Upload JAR artifact
         uses: actions/upload-artifact@v4
         with:
