@@ -27,12 +27,36 @@ jobs:
           cache-dependency-path: base/**/*.gradle
       - name: Apply overlay
         shell: pwsh
-        run: |
-          Copy-Item -Path overlay/jar-overlay/* -Destination base -Recurse -Force
-      - name: Build custom spider jar
+        run: Copy-Item -Path overlay/jar-overlay/* -Destination base -Recurse -Force
+      - name: Compile Android project
         shell: cmd
         working-directory: base
-        run: |\n          .\\gradlew.bat assembleRelease --no-daemon\n          .\\jar\\genJar.bat ec
+        run: .\\gradlew.bat assembleRelease --no-daemon
+      - name: Inspect dex output
+        shell: pwsh
+        working-directory: base
+        run: |
+          Get-ChildItem app/build/intermediates -Recurse -Filter '*.dex' | Select-Object FullName,Length | Format-Table -AutoSize
+          $dex = Get-ChildItem app/build/intermediates -Recurse -Filter 'classes.dex' | Where-Object { $_.Length -gt 1024 } | Sort-Object Length -Descending | Select-Object -First 1
+          if (-not $dex) { throw 'No non-empty classes.dex found; refusing to package an empty JAR.' }
+          $target = 'app/build/intermediates/dex/release/minifyReleaseWithR8/classes.dex'
+          New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null
+          Copy-Item $dex.FullName $target -Force
+      - name: Generate custom spider JAR
+        shell: cmd
+        working-directory: base
+        run: .\\jar\\genJar.bat ec
+      - name: Verify JAR contents
+        shell: pwsh
+        working-directory: base
+        run: |
+          $jar = Get-Item 'jar/custom_spider.jar'
+          if ($jar.Length -lt 4096) { throw "Generated JAR is suspiciously small ($($jar.Length) bytes)." }
+          New-Item -ItemType Directory -Force -Path verify-jar | Out-Null
+          Push-Location verify-jar
+          jar xf ..\\jar\\custom_spider.jar classes.dex
+          if (-not (Test-Path classes.dex) -or (Get-Item classes.dex).Length -lt 1024) { throw 'JAR has no meaningful classes.dex.' }
+          Pop-Location
       - name: Upload JAR artifact
         uses: actions/upload-artifact@v4
         with:
