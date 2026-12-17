@@ -4,11 +4,14 @@ import android.app.Activity;
 import android.app.Application;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
@@ -27,12 +30,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class PopupManager {
-    // Set this to the deployed HTTPS backend URL, ending with /api/.
+    // Fill in the final HTTPS API base when the backend address is ready.
     private static final String API_BASE = "https://YOUR-DOMAIN.example/backend/api/";
     private static final String PREF = "hsjar_popup";
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
-    private static volatile boolean registered;
-    private static volatile boolean showing;
+    private static volatile boolean registered, showing, fetching;
     private static volatile Activity current;
 
     private PopupManager() {}
@@ -58,95 +60,178 @@ public final class PopupManager {
     }
 
     private static String deviceId(Context c) {
-        SharedPreferences p=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);
-        String id=p.getString("device_id",null);
-        if(id==null){ id=UUID.randomUUID().toString(); p.edit().putString("device_id",id).apply(); }
+        SharedPreferences p = c.getSharedPreferences(PREF, Context.MODE_PRIVATE);
+        String id = p.getString("device_id", null);
+        if (id == null) {
+            id = UUID.randomUUID().toString();
+            p.edit().putString("device_id", id).apply();
+        }
         return id;
     }
 
     private static JSONObject post(String endpoint, JSONObject data) throws Exception {
         if (API_BASE.contains("YOUR-DOMAIN")) return null;
-        HttpURLConnection c=(HttpURLConnection)new URL(API_BASE+endpoint).openConnection();
-        c.setRequestMethod("POST"); c.setConnectTimeout(8000); c.setReadTimeout(8000);
-        c.setDoOutput(true); c.setRequestProperty("Content-Type","application/json; charset=utf-8");
-        byte[] bytes=data.toString().getBytes("UTF-8");
-        OutputStream out=c.getOutputStream(); out.write(bytes); out.close();
-        InputStream in=(c.getResponseCode()<400)?c.getInputStream():c.getErrorStream();
-        BufferedReader reader=new BufferedReader(new InputStreamReader(in,"UTF-8"));
-        StringBuilder b=new StringBuilder(); String line;
-        while((line=reader.readLine())!=null)b.append(line);
-        reader.close(); c.disconnect(); return new JSONObject(b.toString());
+        HttpURLConnection c = (HttpURLConnection) new URL(API_BASE + endpoint).openConnection();
+        c.setRequestMethod("POST");
+        c.setConnectTimeout(8000);
+        c.setReadTimeout(8000);
+        c.setDoOutput(true);
+        c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+        OutputStream out = c.getOutputStream();
+        out.write(data.toString().getBytes("UTF-8"));
+        out.close();
+        InputStream in = c.getResponseCode() < 400 ? c.getInputStream() : c.getErrorStream();
+        BufferedReader reader = new BufferedReader(new InputStreamReader(in, "UTF-8"));
+        StringBuilder b = new StringBuilder();
+        String line;
+        while ((line = reader.readLine()) != null) b.append(line);
+        reader.close();
+        c.disconnect();
+        return new JSONObject(b.toString());
     }
 
     private static void fetchAndShow(Activity a) {
-        if (a==null || a.isFinishing() || showing || API_BASE.contains("YOUR-DOMAIN")) return;
-        final String id=deviceId(a);
+        if (a == null || a.isFinishing() || showing || fetching || API_BASE.contains("YOUR-DOMAIN")) return;
+        fetching = true;
+        final String id = deviceId(a);
         IO.execute(() -> {
             try {
-                JSONObject req=new JSONObject(); req.put("deviceId",id);
-                JSONObject cfg=post("config.php",req);
-                if(cfg==null || !cfg.optBoolean("ok",false)) return;
-                String version=cfg.optString("announcementVersion","1");
-                SharedPreferences p=a.getSharedPreferences(PREF,Context.MODE_PRIVATE);
-                if(version.equals(p.getString("shown_version",""))) return;
-                Activity target=current;
-                if(target==null || target.isFinishing()) return;
-                target.runOnUiThread(() -> show(target,id,cfg,version));
-            } catch(Exception ignored) {}
+                JSONObject req = new JSONObject();
+                req.put("deviceId", id);
+                JSONObject cfg = post("config.php", req);
+                if (cfg == null || !cfg.optBoolean("ok", false)) return;
+                String version = cfg.optString("announcementVersion", "1");
+                boolean authorized = cfg.optBoolean("authorized", false);
+                SharedPreferences p = a.getSharedPreferences(PREF, Context.MODE_PRIVATE);
+                if (authorized && version.equals(p.getString("shown_version", ""))) return;
+                Activity target = current;
+                if (target == null || target.isFinishing()) return;
+                target.runOnUiThread(() -> show(target, id, cfg, version));
+            } catch (Exception ignored) {
+            } finally {
+                fetching = false;
+            }
         });
     }
 
-    private static void show(Activity a,String id,JSONObject cfg,String version) {
-        if(showing || a.isFinishing()) return;
-        showing=true;
-        LinearLayout root=new LinearLayout(a); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(24,20,24,18);
+    private static void show(Activity a, String id, JSONObject cfg, String version) {
+        if (showing || a.isFinishing()) return;
+        showing = true;
+
+        LinearLayout root = new LinearLayout(a);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(22, 18, 22, 16);
         root.setBackground(round(Color.WHITE));
-        TextView title=new TextView(a); title.setText(cfg.optString("title","公告")); title.setTextColor(Color.BLACK); title.setTextSize(20); title.setGravity(Gravity.CENTER);
-        root.addView(title,new LinearLayout.LayoutParams(-1,-2));
-        TextView content=new TextView(a); content.setText(cfg.optString("content","")); content.setTextColor(Color.DKGRAY); content.setTextSize(15); content.setPadding(0,14,0,14);
-        ScrollView scroll=new ScrollView(a); scroll.addView(content); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        EditText code=new EditText(a); code.setSingleLine(true); code.setHint("请输入验证码");
-        boolean need=cfg.optBoolean("requireVerify",true);
-        boolean authorized=cfg.optBoolean("authorized",false);
-        if(need && !authorized) root.addView(code,new LinearLayout.LayoutParams(-1,-2));
-        LinearLayout actions=new LinearLayout(a); actions.setGravity(Gravity.CENTER); actions.setOrientation(LinearLayout.VERTICAL);
-        Button verify=new Button(a); verify.setText("验证并继续");
-        if(need && !authorized) actions.addView(verify,new LinearLayout.LayoutParams(-1,-2));
-        Button close=new Button(a); close.setText(cfg.optString("buttonText","我知道了"));
-        if(close.getText().length()>0) actions.addView(close,new LinearLayout.LayoutParams(-1,-2));
-        root.addView(actions);
-        AlertDialog dialog=new AlertDialog.Builder(a).setView(root).setCancelable(false).create();
-        verify.setOnClickListener(v -> {
-            String value=code.getText().toString().trim();
+
+        TextView title = new TextView(a);
+        title.setText(cfg.optString("title", "公告"));
+        title.setTextColor(Color.BLACK);
+        title.setTextSize(20);
+        title.setGravity(Gravity.CENTER);
+        root.addView(title, new LinearLayout.LayoutParams(-1, -2));
+
+        String imageUrl = cfg.optString("image", "");
+        if (imageUrl.startsWith("https://")) {
+            ImageView image = new ImageView(a);
+            image.setAdjustViewBounds(true);
+            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(-1, 130);
+            ip.gravity = Gravity.CENTER;
+            ip.topMargin = 10;
+            root.addView(image, ip);
             IO.execute(() -> {
                 try {
-                    JSONObject req=new JSONObject(); req.put("deviceId",id); req.put("code",value);
-                    JSONObject result=post("verify.php",req);
+                    HttpURLConnection c = (HttpURLConnection) new URL(imageUrl).openConnection();
+                    c.setConnectTimeout(7000);
+                    c.setReadTimeout(7000);
+                    Bitmap bitmap = BitmapFactory.decodeStream(c.getInputStream());
+                    c.disconnect();
+                    if (bitmap != null && !a.isFinishing()) a.runOnUiThread(() -> image.setImageBitmap(bitmap));
+                } catch (Exception ignored) {}
+            });
+        }
+
+        TextView content = new TextView(a);
+        content.setText(cfg.optString("content", ""));
+        content.setTextColor(Color.DKGRAY);
+        content.setTextSize(15);
+        content.setPadding(0, 14, 0, 14);
+        ScrollView scroll = new ScrollView(a);
+        scroll.addView(content);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        boolean need = cfg.optBoolean("requireVerify", true);
+        boolean authorized = cfg.optBoolean("authorized", false);
+        LinearLayout verifyArea = new LinearLayout(a);
+        verifyArea.setOrientation(LinearLayout.VERTICAL);
+        EditText code = new EditText(a);
+        code.setSingleLine(true);
+        code.setHint("请输入验证码");
+        Button verify = new Button(a);
+        verify.setText("验证并继续");
+        if (need && !authorized) {
+            verifyArea.addView(code, new LinearLayout.LayoutParams(-1, -2));
+            verifyArea.addView(verify, new LinearLayout.LayoutParams(-1, -2));
+            root.addView(verifyArea);
+        }
+
+        LinearLayout actions = new LinearLayout(a);
+        actions.setGravity(Gravity.CENTER);
+        actions.setOrientation(LinearLayout.VERTICAL);
+
+        String buttonText = cfg.optString("buttonText", "");
+        String buttonUrl = cfg.optString("buttonUrl", "");
+        if (!buttonText.trim().isEmpty()) {
+            Button jump = new Button(a);
+            jump.setText(buttonText);
+            actions.addView(jump, new LinearLayout.LayoutParams(-1, -2));
+            jump.setOnClickListener(v -> {
+                if (buttonUrl.startsWith("https://") || buttonUrl.startsWith("http://")) {
+                    try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(buttonUrl))); }
+                    catch (Exception ignored) {}
+                }
+            });
+        }
+        Button close = new Button(a);
+        close.setText("关闭");
+        actions.addView(close, new LinearLayout.LayoutParams(-1, -2));
+        root.addView(actions);
+
+        AlertDialog dialog = new AlertDialog.Builder(a).setView(root).setCancelable(false).create();
+        verify.setOnClickListener(v -> {
+            String value = code.getText().toString().trim();
+            IO.execute(() -> {
+                try {
+                    JSONObject req = new JSONObject();
+                    req.put("deviceId", id);
+                    req.put("code", value);
+                    JSONObject result = post("verify.php", req);
                     a.runOnUiThread(() -> {
-                        if(result!=null && result.optBoolean("ok",false)) {
-                            if(code.getParent()==root) root.removeView(code);
-                            actions.removeView(verify);
-                            dialog.getWindow();
-                        } else code.setError("验证码错误");
+                        if (result != null && result.optBoolean("ok", false)) {
+                            root.removeView(verifyArea);
+                        } else {
+                            code.setError("验证码错误");
+                        }
                     });
-                } catch(Exception e) { a.runOnUiThread(() -> code.setError("验证失败，请重试")); }
+                } catch (Exception e) {
+                    a.runOnUiThread(() -> code.setError("验证失败，请重试"));
+                }
             });
         });
         close.setOnClickListener(v -> {
-            if(need && !authorized) {
-                SharedPreferences p=a.getSharedPreferences(PREF,Context.MODE_PRIVATE);
-                // The verification button disappears only after successful verification.
-                if(actions.indexOfChild(verify)>=0) return;
-            }
-            a.getSharedPreferences(PREF,Context.MODE_PRIVATE).edit().putString("shown_version",version).apply();
+            if (need && !authorized && verifyArea.getParent() == root) return;
+            a.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString("shown_version", version).apply();
             dialog.dismiss();
         });
-        dialog.setOnDismissListener(d -> showing=false);
+        dialog.setOnDismissListener(d -> showing = false);
         dialog.show();
-        dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
     }
 
     private static android.graphics.drawable.Drawable round(int color) {
-        GradientDrawable d=new GradientDrawable(); d.setColor(color); d.setCornerRadius(18); return d;
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(18);
+        return d;
     }
 }
