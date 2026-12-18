@@ -64,11 +64,11 @@ public class Proxy extends Spider {
                 result[2] = new ByteArrayInputStream("ok".getBytes("UTF-8"));
                 return result;
             } else if (what.equals("ali")) {
-                return invokeOptional("PushAgent", "vod", params);
+                return (Object[]) invokeOptional("PushAgent", "vod", params);
             } else if (what.equals("czspp")) {
                 return Czsapp.loadsub(params.get("url"));
             } else if (what.equals("kmys")) {
-                return invokeOptional("Kmys", "vod", params);
+                return (Object[]) invokeOptional("Kmys", "vod", params);
             }
         } catch (Throwable ignored) {
         }
