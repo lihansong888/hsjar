@@ -1,5 +1,20 @@
 <?php
 require dirname(__DIR__).'/common.php';
-$in=body_json(); $device=touch_device((string)($in['deviceId']??''));
+$in=body_json();
+$device=touch_device((string)($in['deviceId']??''));
 $require=setting('require_verify','1')==='1';
-json_out(['ok'=>true,'title'=>setting('title','公告'),'content'=>setting('content',''),'image'=>setting('image',''),'buttonText'=>setting('button_text',''),'buttonUrl'=>setting('button_url',''),'requireVerify'=>$require,'authorized'=>!$require || (int)$device['authorized']===1,'announcementVersion'=>setting('announcement_version','1')]);
+json_out([
+ 'ok'=>true,
+ 'title'=>setting('title','公告'),
+ 'content'=>setting('content',''),
+ 'image'=>setting('image',''),
+ 'imageWidth'=>max(10,min(60,(int)setting('image_width','28'))),
+ 'imageHeight'=>max(60,min(360,(int)setting('image_height','180'))),
+ 'imageLink'=>setting('image_link',''),
+ 'buttonEnabled'=>setting('button_enabled','1')==='1',
+ 'buttonText'=>setting('button_text',''),
+ 'buttonUrl'=>setting('button_url',''),
+ 'requireVerify'=>$require,
+ 'authorized'=>!$require||(int)$device['authorized']===1,
+ 'announcementVersion'=>setting('announcement_version','1')
+]);
