@@ -7,7 +7,7 @@ on:
       - '.github/workflows/build-jar.yml'
 jobs:
   build:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - name: Checkout HSJAR overlay
@@ -39,9 +39,11 @@ jobs:
           if ($init -notmatch 'PopupManager\.start\(context\)') { throw 'PopupManager startup hook is missing.' }
           if (-not (Test-Path 'app/src/main/java/com/github/catvod/spider/PopupManager.java')) { throw 'PopupManager.java is missing.' }
       - name: Compile Android project
-        shell: cmd
+        shell: bash
         working-directory: base
-        run: .\\gradlew.bat assembleRelease --no-daemon -x lintVitalRelease
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon -x lintVitalRelease
       - name: Inspect dex output
         shell: pwsh
         working-directory: base
@@ -55,9 +57,24 @@ jobs:
           if ($sourcePath -ne $targetPath) { Copy-Item $sourcePath $targetPath -Force }
           if ((Get-Item $targetPath).Length -le 1024) { throw 'Target classes.dex is empty or too small.' }
       - name: Generate custom spider JAR
-        shell: cmd
+        shell: bash
         working-directory: base
-        run: .\\jar\\genJar.bat ec
+        run: |
+          set -euo pipefail
+          rm -f jar/custom_spider.jar
+          rm -rf jar/Smali_classes
+          java -jar jar/3rd/baksmali-2.5.2.jar d app/build/intermediates/dex/release/minifyReleaseWithR8/classes.dex -o jar/Smali_classes
+          rm -rf jar/spider.jar/smali/com/github/catvod/spider
+          rm -rf jar/spider.jar/smali/com/github/catvod/parser
+          rm -rf jar/spider.jar/smali/com/github/catvod/js
+          mkdir -p jar/spider.jar/smali/com/github/catvod
+          mv jar/Smali_classes/com/github/catvod/spider jar/spider.jar/smali/com/github/catvod/
+          mv jar/Smali_classes/com/github/catvod/parser jar/spider.jar/smali/com/github/catvod/
+          mv jar/Smali_classes/com/github/catvod/js jar/spider.jar/smali/com/github/catvod/
+          java -jar jar/3rd/apktool_2.4.1.jar b jar/spider.jar -c
+          mv jar/spider.jar/dist/dex.jar jar/custom_spider.jar
+          md5sum jar/custom_spider.jar | awk '{print $1}' > jar/custom_spider.jar.md5
+          rm -rf jar/spider.jar/build jar/spider.jar/smali jar/spider.jar/dist jar/Smali_classes
       - name: Merge XBPQ engine into unified JAR
         shell: pwsh
         working-directory: base
@@ -179,7 +196,7 @@ jobs:
           $rebuilt = 'jar/spider.jar/dist/dex.jar'
           if (-not (Test-Path $rebuilt)) { throw 'Merged dex.jar was not produced.' }
           Copy-Item $rebuilt 'jar/custom_spider.jar' -Force
-          certutil -hashfile jar/custom_spider.jar MD5 | find /i /v "md5" | find /i /v "certutil" > jar/custom_spider.jar.md5
+          md5sum jar/custom_spider.jar | awk '{print $1}' > jar/custom_spider.jar.md5
 
           $verify = "$work/verify"
           New-Item -ItemType Directory -Force -Path $verify | Out-Null
@@ -194,7 +211,7 @@ jobs:
           $entryCheck = Select-String -Path "$work/verify-smali/com/github/catvod/spider/XBPQ.smali" -Pattern '^\.class\s+.*Lcom/github/catvod/spider/XBPQ;' -CaseSensitive -ErrorAction SilentlyContinue
           if (-not $entryCheck) { throw 'Final JAR does not contain the required csp_XBPQ entry class.' }
           "Verified XBPQ integration: added $copied classes, relocated $($relocations.Count), final classes $mergedCount"
-          certutil -hashfile jar/custom_spider.jar SHA256
+          sha256sum jar/custom_spider.jar
       - name: Verify JAR contents
         shell: pwsh
         working-directory: base
