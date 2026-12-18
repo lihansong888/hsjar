@@ -87,12 +87,12 @@ jobs:
           # Build class-descriptor sets, not just filename sets.
           $baseDescriptors = @{}
           foreach ($f in $baseFiles) {
-            $line = Select-String -Path $f.FullName -Pattern '^\.class\s+.*?(L[^;]+;)' | Select-Object -First 1
+            $line = Select-String -Path $f.FullName -Pattern '^\.class\s+.*?(L[^;]+;)' -CaseSensitive | Select-Object -First 1
             if ($line) { $baseDescriptors[$line.Matches[0].Groups[1].Value] = $true }
           }
           $xbpqDescriptors = @{}
           foreach ($f in $xbpqFiles) {
-            $line = Select-String -Path $f.FullName -Pattern '^\.class\s+.*?(L[^;]+;)' | Select-Object -First 1
+            $line = Select-String -Path $f.FullName -Pattern '^\.class\s+.*?(L[^;]+;)' -CaseSensitive | Select-Object -First 1
             if ($line) { $xbpqDescriptors[$line.Matches[0].Groups[1].Value] = $f.FullName }
           }
 
@@ -102,7 +102,7 @@ jobs:
           if ($namedCandidates.Count -gt 0) { $namedCandidates | ForEach-Object { Write-Host $_ } } else { Write-Host '(none)' }
           $entryFile = $xbpqFiles | Where-Object { $_.Name -eq 'XBPQ.smali' } | Select-Object -First 1
           if (-not $entryFile) { throw ('Expected XBPQ.smali entry file is absent. Actual XBPQ-related descriptors: ' + ($namedCandidates -join ', ')) }
-          $entryLine = Select-String -Path $entryFile.FullName -Pattern '^\.class\s+.*?(L[^;]+;)' | Select-Object -First 1
+          $entryLine = Select-String -Path $entryFile.FullName -Pattern '^\.class\s+.*?(L[^;]+;)' -CaseSensitive | Select-Object -First 1
           $entry = if ($entryLine) { $entryLine.Matches[0].Groups[1].Value.Trim() } else { '' }
           if ($entry -ne 'Lcom/github/catvod/spider/XBPQ;') { throw "Unexpected XBPQ entry descriptor: '$entry'" }
 
@@ -133,7 +133,7 @@ jobs:
           $copied = 0
           $skipped = 0
           foreach ($f in $xbpqFiles) {
-            $line = Select-String -Path $f.FullName -Pattern '^\.class\s+.*?(L[^;]+;)' | Select-Object -First 1
+            $line = Select-String -Path $f.FullName -Pattern '^\.class\s+.*?(L[^;]+;)' -CaseSensitive | Select-Object -First 1
             if (-not $line) { throw "Cannot read class descriptor from $($f.FullName)" }
             $desc = $line.Matches[0].Groups[1].Value
             if ($skipDescriptors.ContainsKey($desc)) { $skipped++; continue }
@@ -175,7 +175,7 @@ jobs:
           $verifyFiles = Get-ChildItem "$work/verify-smali" -Recurse -Filter '*.smali'
           $mergedCount = $verifyFiles.Count
           if ($mergedCount -lt ($baseFiles.Count + $copied)) { throw "Merged dex class count is too small: $mergedCount." }
-          $entryCheck = Select-String -Path "$work/verify-smali/com/github/catvod/spider/XBPQ.smali" -Pattern '^\.class\s+.*Lcom/github/catvod/spider/XBPQ;' -ErrorAction SilentlyContinue
+          $entryCheck = Select-String -Path "$work/verify-smali/com/github/catvod/spider/XBPQ.smali" -Pattern '^\.class\s+.*Lcom/github/catvod/spider/XBPQ;' -CaseSensitive -ErrorAction SilentlyContinue
           if (-not $entryCheck) { throw 'Final JAR does not contain the required csp_XBPQ entry class.' }
           "Verified XBPQ integration: added $copied classes, relocated $($relocations.Count), final classes $mergedCount"
           certutil -hashfile jar/custom_spider.jar SHA256
