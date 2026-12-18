@@ -106,6 +106,7 @@ public final class PopupManager {
                 if (cfg == null || !cfg.optBoolean("ok", false)) return;
                 String version = cfg.optString("announcementVersion", "1");
                 boolean authorized = cfg.optBoolean("authorized", false);
+        final boolean[] authorizedNow = {authorized};
                 SharedPreferences p = a.getSharedPreferences(PREF, Context.MODE_PRIVATE);
                 if (authorized && version.equals(p.getString("shown_version", ""))) return;
                 Activity target = current;
@@ -248,7 +249,10 @@ public final class PopupManager {
                     req.put("code", value);
                     JSONObject result = post("verify.php", req);
                     a.runOnUiThread(() -> {
-                        if (result != null && result.optBoolean("ok", false)) root.removeView(verifyArea);
+                        if (result != null && result.optBoolean("ok", false)) {
+                            authorizedNow[0] = true;
+                            root.removeView(verifyArea);
+                        }
                         else code.setError("验证码错误");
                     });
                 } catch (Exception e) {
@@ -256,7 +260,13 @@ public final class PopupManager {
                 }
             });
         });
-        dialog.setOnDismissListener(d -> showing = false);
+        dialog.setOnDismissListener(d -> {
+            if (authorizedNow[0]) {
+                a.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+                        .putString("shown_version", version).apply();
+            }
+            showing = false;
+        });
         dialog.show();
         Window w = dialog.getWindow();
         if (w != null) {
