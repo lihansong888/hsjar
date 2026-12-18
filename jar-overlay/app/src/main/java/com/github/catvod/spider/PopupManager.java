@@ -30,8 +30,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class PopupManager {
-    // Fill in the final HTTPS API base when the backend address is ready.
-    private static final String API_BASE = "https://YOUR-DOMAIN.example/backend/api/";
+    // HSJAR backend API.
+    private static final String API_BASE = "https://tvboxjar.lihansong.top/backend/api/";
     private static final String PREF = "hsjar_popup";
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private static volatile boolean registered, showing, fetching;
