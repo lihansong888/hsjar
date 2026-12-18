@@ -106,7 +106,6 @@ public final class PopupManager {
                 if (cfg == null || !cfg.optBoolean("ok", false)) return;
                 String version = cfg.optString("announcementVersion", "1");
                 boolean authorized = cfg.optBoolean("authorized", false);
-        final boolean[] authorizedNow = {authorized};
                 SharedPreferences p = a.getSharedPreferences(PREF, Context.MODE_PRIVATE);
                 if (authorized && version.equals(p.getString("shown_version", ""))) return;
                 Activity target = current;
@@ -215,6 +214,7 @@ public final class PopupManager {
 
         boolean need = cfg.optBoolean("requireVerify", true);
         boolean authorized = cfg.optBoolean("authorized", false);
+        final boolean[] authorizedNow = {authorized};
         LinearLayout verifyArea = new LinearLayout(a);
         verifyArea.setOrientation(LinearLayout.VERTICAL);
         EditText code = new EditText(a);
