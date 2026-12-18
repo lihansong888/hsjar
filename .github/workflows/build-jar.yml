@@ -32,10 +32,9 @@ jobs:
         shell: pwsh
         working-directory: base
         run: |
-          $proxy = Get-Content 'app/src/main/java/com/github/catvod/spider/Proxy.java' -Raw
           $init = Get-Content 'app/src/main/java/com/github/catvod/spider/Init.java' -Raw
-          if ($proxy -match 'PushAgent\.vod|Kmys\.vod') { throw 'Stale Proxy.java remained after overlay copy.' }
-          if ($proxy -notmatch 'invokeOptional') { throw 'Updated Proxy.java was not copied into base.' }
+          $proxy = Get-Content 'app/src/main/java/com/github/catvod/spider/Proxy.java' -Raw
+          foreach ($method in @('getPort', 'getUrl', 'proxy')) { if ($proxy -notmatch $method) { throw "Base Proxy API missing: $method" } }
           if ($init -notmatch 'PopupManager\.start\(context\)') { throw 'PopupManager startup hook is missing.' }
           if (-not (Test-Path 'app/src/main/java/com/github/catvod/spider/PopupManager.java')) { throw 'PopupManager.java is missing.' }
       - name: Compile Android project
