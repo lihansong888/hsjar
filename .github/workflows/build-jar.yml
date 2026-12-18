@@ -48,7 +48,12 @@ jobs:
           if (-not $dex) { throw 'No non-empty classes.dex found; refusing to package an empty JAR.' }
           $target = 'app/build/intermediates/dex/release/minifyReleaseWithR8/classes.dex'
           New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null
-          Copy-Item $dex.FullName $target -Force
+          $targetFull = [System.IO.Path]::GetFullPath($target)
+          $dexFull = [System.IO.Path]::GetFullPath($dex.FullName)
+          if ($dexFull -ne $targetFull) {
+            New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null
+            Copy-Item $dex.FullName $target -Force
+          }
       - name: Generate custom spider JAR
         shell: cmd
         working-directory: base
