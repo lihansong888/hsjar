@@ -46,20 +46,70 @@ jobs:
         shell: pwsh
         working-directory: base
         run: |
-          Get-ChildItem app/build/intermediates -Recurse -Filter '*.dex' | Select-Object FullName,Length | Format-Table -AutoSize
           $dex = Get-ChildItem app/build/intermediates -Recurse -Filter 'classes.dex' | Where-Object { $_.Length -gt 1024 } | Sort-Object Length -Descending | Select-Object -First 1
-          if (-not $dex) { throw 'No non-empty classes.dex found; refusing to package an empty JAR.' }
+          if (-not $dex) { throw 'No non-empty classes.dex found.' }
           $target = 'app/build/intermediates/dex/release/minifyReleaseWithR8/classes.dex'
           New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null
-          $targetFull = [System.IO.Path]::GetFullPath($target)
-          $dexFull = [System.IO.Path]::GetFullPath($dex.FullName)
-          if ($dexFull -ne $targetFull) {
-            Copy-Item $dex.FullName $target -Force
-          }
+          Copy-Item $dex.FullName $target -Force
       - name: Generate custom spider JAR
         shell: cmd
         working-directory: base
         run: .\\jar\\genJar.bat ec
+      - name: Merge XBPQ engine into unified JAR
+        shell: pwsh
+        working-directory: base
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $work = 'jar/xbpq-merge'
+          Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path "$work/base","$work/xbpq","$work/base-smali","$work/xbpq-smali" | Out-Null
+          Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/guot55/yg/main/lib/XBPQ.jar' -OutFile "$work/XBPQ.jar"
+          if ((Get-Item "$work/XBPQ.jar").Length -lt 10000) { throw 'Downloaded XBPQ.jar is unexpectedly small.' }
+          Push-Location "$work/base"
+          jar xf ../../custom_spider.jar classes.dex
+          Pop-Location
+          Push-Location "$work/xbpq"
+          jar xf ../XBPQ.jar classes.dex
+          Pop-Location
+          if (-not (Test-Path "$work/base/classes.dex") -or -not (Test-Path "$work/xbpq/classes.dex")) { throw 'Base or XBPQ archive has no classes.dex.' }
+          $bak = 'jar/3rd/baksmali-2.5.2.jar'
+          java -jar $bak d "$work/base/classes.dex" -o "$work/base-smali"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not disassemble the base JAR dex.' }
+          java -jar $bak d "$work/xbpq/classes.dex" -o "$work/xbpq-smali"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not disassemble the XBPQ dex.' }
+          $baseFiles = Get-ChildItem "$work/base-smali" -Recurse -Filter '*.smali'
+          $xbpqFiles = Get-ChildItem "$work/xbpq-smali" -Recurse -Filter '*.smali'
+          if ($xbpqFiles.Count -lt 5) { throw "XBPQ dex yielded too few classes: $($xbpqFiles.Count)." }
+          $baseRel = @{}
+          foreach ($f in $baseFiles) { $rel = $f.FullName.Substring((Resolve-Path "$work/base-smali").Path.Length + 1); $baseRel[$rel.ToLowerInvariant()] = $true }
+          $collisions = @()
+          foreach ($f in $xbpqFiles) {
+            $rel = $f.FullName.Substring((Resolve-Path "$work/xbpq-smali").Path.Length + 1)
+            if ($baseRel.ContainsKey($rel.ToLowerInvariant())) { $collisions += $rel }
+          }
+          if ($collisions.Count -gt 0) { throw "XBPQ class collisions detected; refusing overwrite: $($collisions -join ', ')" }
+          $smaliRoot = 'jar/spider.jar/smali'
+          Remove-Item $smaliRoot -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $smaliRoot | Out-Null
+          Copy-Item "$work/base-smali/*" $smaliRoot -Recurse -Force
+          Copy-Item "$work/xbpq-smali/*" $smaliRoot -Recurse -Force
+          Remove-Item 'jar/spider.jar/dist' -Recurse -Force -ErrorAction SilentlyContinue
+          java -jar jar/3rd/apktool_2.4.1.jar b jar/spider.jar -c
+          if ($LASTEXITCODE -ne 0) { throw 'apktool failed while assembling the merged XBPQ dex.' }
+          $rebuilt = 'jar/spider.jar/dist/dex.jar'
+          if (-not (Test-Path $rebuilt)) { throw 'Merged dex.jar was not produced.' }
+          Copy-Item $rebuilt 'jar/custom_spider.jar' -Force
+          $verify = "$work/verify"
+          New-Item -ItemType Directory -Force -Path $verify | Out-Null
+          Push-Location $verify
+          jar xf ../../custom_spider.jar classes.dex
+          Pop-Location
+          java -jar $bak d "$verify/classes.dex" -o "$work/verify-smali"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not verify merged output dex.' }
+          $mergedCount = (Get-ChildItem "$work/verify-smali" -Recurse -Filter '*.smali').Count
+          if ($mergedCount -lt ($baseFiles.Count + $xbpqFiles.Count)) { throw "Merged dex class count is too small: $mergedCount." }
+          "Merged XBPQ classes: $($xbpqFiles.Count); final classes: $mergedCount"
+          certutil -hashfile jar/custom_spider.jar SHA256
       - name: Verify JAR contents
         shell: pwsh
         working-directory: base
@@ -74,7 +124,7 @@ jobs:
       - name: Upload JAR artifact
         uses: actions/upload-artifact@v4
         with:
-          name: custom_spider-jar
+          name: custom_spider-jar-xbpq
           path: |
             base/jar/custom_spider.jar
             base/jar/custom_spider.jar.md5
