@@ -132,7 +132,13 @@ public final class PopupManager {
                 String version = cfg.optString("announcementVersion", "1");
                 boolean authorized = cfg.optBoolean("authorized", false);
                 SharedPreferences p = a.getSharedPreferences(PREF, Context.MODE_PRIVATE);
-                if (authorized && version.equals(p.getString("shown_version", ""))) return;
+                if (authorized) {
+                    if (version.equals(p.getString("shown_version", ""))) return;
+                    // Mark the announcement as presented before opening it. This
+                    // prevents Activity changes during playback/navigation from
+                    // reopening the same announcement repeatedly.
+                    p.edit().putString("shown_version", version).apply();
+                }
                 Activity target = current;
                 if (target == null || target.isFinishing()) return;
                 target.runOnUiThread(() -> show(target, id, cfg, version));
@@ -265,7 +271,11 @@ public final class PopupManager {
             root.addView(actions, ap);
         }
 
-        AlertDialog dialog = new AlertDialog.Builder(a).setView(root).setCancelable(true).create();
+        // A device that has not passed verification must not dismiss the
+        // gate with Back or an outside tap.
+        final boolean mustVerify = need && !authorized;
+        AlertDialog dialog = new AlertDialog.Builder(a).setView(root).setCancelable(!mustVerify).create();
+        dialog.setCanceledOnTouchOutside(!mustVerify);
         verify.setOnClickListener(v -> {
             String value = code.getText().toString().trim();
             IO.execute(() -> {
@@ -277,6 +287,11 @@ public final class PopupManager {
                     a.runOnUiThread(() -> {
                         if (result != null && result.optBoolean("ok", false)) {
                             authorizedNow[0] = true;
+                            a.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+                                    .putString("shown_version", version).apply();
+                            // Verification is now complete; allow normal dismissal.
+                            dialog.setCancelable(true);
+                            dialog.setCanceledOnTouchOutside(true);
                             root.removeView(verifyArea);
                         }
                         else code.setError("验证码错误");
