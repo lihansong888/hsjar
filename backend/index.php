@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off'),'httponly'=>true,'samesite'=>'Lax']);
 session_start();
 if (empty($_SESSION['hsjar_csrf'])) $_SESSION['hsjar_csrf'] = bin2hex(random_bytes(32));
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -11,12 +12,16 @@ function h($v): string { return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');
 $csrf = h($_SESSION['hsjar_csrf']);
 if(isset($_GET['logout'])){session_destroy();header('Location:index.php');exit;}
 if(isset($_POST['login'])){
- if(hash_equals((string)$config['admin_user'],(string)($_POST['user']??''))&&!empty($config['admin_password_hash'])&&password_verify((string)($_POST['pass']??''),(string)$config['admin_password_hash'])){session_regenerate_id(true);$_SESSION['hsjar_csrf']=bin2hex(random_bytes(32));$_SESSION['hsjar_admin']=1;header('Location:index.php');exit;}
- $error='账号或密码错误';
+ $loginIp=client_ip();
+ if(rate_count('login',$loginIp,900)>=8){$error='尝试次数过多，请 15 分钟后再试';}
+ elseif(hash_equals((string)$config['admin_user'],(string)($_POST['user']??''))&&!empty($config['admin_password_hash'])&&password_verify((string)($_POST['pass']??''),(string)$config['admin_password_hash'])){session_regenerate_id(true);$_SESSION['hsjar_csrf']=bin2hex(random_bytes(32));$_SESSION['hsjar_admin']=1;rate_clear('login',$loginIp);header('Location:index.php');exit;}
+ else{rate_hit('login',$loginIp);$error='账号或密码错误';}
 }
 if(empty($_SESSION['hsjar_admin'])): ?><!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HSJAR 后台登录</title><style>*{box-sizing:border-box}body{font:15px Arial;background:#f3f5f9;display:grid;place-items:center;min-height:100vh;margin:0}.panel{background:white;padding:28px;border-radius:14px;width:min(360px,92vw)}input,button{width:100%;padding:12px;margin:8px 0;border:1px solid #ddd;border-radius:8px}button{background:#1769d2;color:white;border:0}</style><form class="panel" method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><h2>HSJAR 后台</h2><?php if(!empty($error))echo '<p>'.h($error).'</p>';?><input name="user" placeholder="管理员账号" required><input name="pass" type="password" placeholder="管理员密码" required><button name="login">登录</button></form></html><?php exit; endif;
 if(isset($_POST['save'])){
  $image=setting('image');
+ $publicHost=(string)(getenv('HSJAR_PUBLIC_HOST')?:($_SERVER['HTTP_HOST']??''));
+ if(!preg_match('/^[A-Za-z0-9.-]+(:\d+)?$/',$publicHost)){$error='无法确定站点域名，请设置环境变量 HSJAR_PUBLIC_HOST';}
  if(isset($_POST['remove_image']))$image='';
  if(isset($_FILES['image_file'])&&($_FILES['image_file']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_NO_FILE){
   $f=$_FILES['image_file'];$info=$f['error']===UPLOAD_ERR_OK?@getimagesize($f['tmp_name']):false;$mime=$info['mime']??'';
@@ -24,10 +29,11 @@ if(isset($_POST['save'])){
   if($f['error']!==UPLOAD_ERR_OK)$error='图片上传失败';
   elseif($f['size']>5*1024*1024)$error='图片不能超过5MB';
   elseif(!$info||!isset($types[$mime]))$error='请选择有效的JPG、PNG、WEBP或GIF图片';
-  else{$dir=dirname(__DIR__).'/hsjar-images';if(!is_dir($dir))@mkdir($dir,0755,true);$name=bin2hex(random_bytes(16)).'.'.$types[$mime];if(is_dir($dir)&&move_uploaded_file($f['tmp_name'],$dir.'/'.$name))$image='https://'.$_SERVER['HTTP_HOST'].'/hsjar-images/'.$name;else $error='图片保存失败，请检查目录权限';}
+  else{$dir=dirname(__DIR__).'/hsjar-images';if(!is_dir($dir))@mkdir($dir,0755,true);$name=bin2hex(random_bytes(16)).'.'.$types[$mime];if(is_dir($dir)&&move_uploaded_file($f['tmp_name'],$dir.'/'.$name))$image='https://'.$publicHost.'/hsjar-images/'.$name;else $error='图片保存失败，请检查目录权限';}
  }
  if(empty($error)){
-  foreach(['title','content','image_width','button1_text','button1_url','button2_text','button2_url','verify_code'] as $k)save_setting($k,trim((string)($_POST[$k]??'')));
+  foreach(['title','content','image_width','button1_text','button1_url','button2_text','button2_url'] as $k)save_setting($k,trim((string)($_POST[$k]??'')));
+  set_verify_code(trim((string)($_POST['verify_code']??'')));
   save_setting('image',$image);save_setting('require_verify',isset($_POST['require_verify'])?'1':'0');save_setting('announcement_version',(string)((int)setting('announcement_version','1')+1));
   header('Location:index.php?saved=1');exit;
  }
@@ -45,5 +51,5 @@ $devices=$db->query('SELECT id,authorized,created_at,last_seen FROM devices ORDE
 <?php if($image!==''):?><div class="preview"><img src="<?=h($image)?>" alt="当前图片"><div>当前图片<label class="check"><input type="checkbox" name="remove_image"> 删除图片</label></div></div><?php else:?><div class="hint">未上传图片时，客户端自动隐藏图片区域。</div><?php endif;?></div>
 <div class="field"><label>图片占比（%）</label><input type="number" name="image_width" min="10" max="60" value="<?=h(setting('image_width','28'))?>"><div class="hint">图片区域固定正方形，随弹窗自适应；图片仅展示，不设置点击跳转。</div></div></div>
 <h3>底部自定义按钮一</h3><div class="grid"><div class="field"><label>按钮一文字</label><input type="text" name="button1_text" value="<?=h(setting('button1_text',setting('button_text')))?>"></div><div class="field"><label>按钮一链接</label><input type="url" name="button1_url" value="<?=h(setting('button1_url',setting('button_url')))?>" placeholder="https://..."></div></div><h3>底部自定义按钮二</h3><div class="grid"><div class="field"><label>按钮二文字</label><input type="text" name="button2_text" value="<?=h(setting('button2_text'))?>"></div><div class="field"><label>按钮二链接</label><input type="url" name="button2_url" value="<?=h(setting('button2_url'))?>" placeholder="https://..."></div></div>
-<h3>验证码设置</h3><label class="check"><input type="checkbox" name="require_verify" <?=setting('require_verify','1')==='1'?'checked':''?>> 开启验证码（关闭后无需验证即可进入）</label><div class="field"><label>验证码</label><input type="text" name="verify_code" value="<?=h(setting('verify_code'))?>"></div><button class="btn" name="save" value="1">保存全部设置</button></form>
+<h3>验证码设置</h3><label class="check"><input type="checkbox" name="require_verify" <?=setting('require_verify','1')==='1'?'checked':''?>> 开启验证码（关闭后无需验证即可进入）</label><div class="field"><label>验证码</label><input type="text" name="verify_code" value="<?=h(get_verify_code())?>"></div><button class="btn" name="save" value="1">保存全部设置</button></form>
 <section class="card" id="devices"><h3>设备授权管理（<?=count($devices)?> 台）</h3><div class="tablewrap"><table><tr><th>设备 ID</th><th>状态</th><th>首次登记</th><th>最近上线</th><th>操作</th></tr><?php foreach($devices as $d):?><tr><td><?=h($d['id'])?></td><td><span class="status <?=$d['authorized']?'yes':''?>"><?=$d['authorized']?'已授权':'待授权'?></span></td><td><?=h($d['created_at'])?></td><td><?=h($d['last_seen'])?></td><td><form class="inline" method="post"><input type="hidden" name="csrf" value="<?=$csrf?>"><input type="hidden" name="device_id" value="<?=h($d['id'])?>"><button class="btn <?=$d['authorized']?'red':'gray'?>" name="device_action" value="<?=$d['authorized']?'revoke':'authorize'?>"><?=$d['authorized']?'撤销授权':'批准授权'?></button></form></td></tr><?php endforeach;?><?php if(!$devices):?><tr><td colspan="5">暂无设备记录</td></tr><?php endif;?></table></div></section></div></body></html>
