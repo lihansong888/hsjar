@@ -194,14 +194,14 @@ public final class PopupManager {
 
         LinearLayout actions = new LinearLayout(a);
         actions.setGravity(Gravity.CENTER);
-        actions.setOrientation(LinearLayout.VERTICAL);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
 
         String buttonText = cfg.optString("buttonText", "");
         String buttonUrl = cfg.optString("buttonUrl", "");
         if (cfg.optBoolean("buttonEnabled", true) && !buttonText.trim().isEmpty()) {
             Button jump = new Button(a);
             jump.setText(buttonText);
-            actions.addView(jump, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams jp = new LinearLayout.LayoutParams(0, -2, 1f);\n            jp.rightMargin = 6;\n            actions.addView(jump, jp);
             jump.setOnClickListener(v -> {
                 if (buttonUrl.startsWith("https://") || buttonUrl.startsWith("http://")) {
                     try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(buttonUrl))); }
