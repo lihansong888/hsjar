@@ -201,7 +201,9 @@ public final class PopupManager {
         if (cfg.optBoolean("buttonEnabled", true) && !buttonText.trim().isEmpty()) {
             Button jump = new Button(a);
             jump.setText(buttonText);
-            LinearLayout.LayoutParams jp = new LinearLayout.LayoutParams(0, -2, 1f);\n            jp.rightMargin = 6;\n            actions.addView(jump, jp);
+            LinearLayout.LayoutParams jp = new LinearLayout.LayoutParams(0, -2, 1f);
+            jp.rightMargin = 6;
+            actions.addView(jump, jp);
             jump.setOnClickListener(v -> {
                 if (buttonUrl.startsWith("https://") || buttonUrl.startsWith("http://")) {
                     try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(buttonUrl))); }
@@ -210,8 +212,10 @@ public final class PopupManager {
             });
         }
         Button close = new Button(a);
-        close.setText("关闭");
-        actions.addView(close, new LinearLayout.LayoutParams(-1, -2));
+        close.setText("知道了");
+        LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        closeParams.leftMargin = 6;
+        actions.addView(close, closeParams);
         root.addView(actions);
 
         AlertDialog dialog = new AlertDialog.Builder(a).setView(root).setCancelable(false).create();
