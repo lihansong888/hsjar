@@ -21,6 +21,9 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.os.Handler;
+import android.os.Looper;
+import com.github.catvod.crawler.SpiderDebug;
 import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -61,7 +64,26 @@ public final class PopupManager {
                 public void onActivityDestroyed(Activity a) { if (current == a) current = null; showing = false; }
             });
         }
-        if (context instanceof Activity) fetchAndShow((Activity)context);
+        // JarLoader normally calls Init.init(Application) after the host Activity
+        // is already resumed. A lifecycle callback registered at that point will
+        // miss the current onActivityResumed event, so actively locate the visible
+        // Activity and retry once shortly after registration.
+        Handler main = new Handler(Looper.getMainLooper());
+        Runnable locateAndFetch = () -> {
+            Activity active = current;
+            if (active == null) {
+                try { active = Init.getActivity(); }
+                catch (Throwable error) {
+                    SpiderDebug.log("HSJAR popup: cannot locate current Activity: " + error);
+                }
+            }
+            if (active != null && !active.isFinishing()) {
+                current = active;
+                fetchAndShow(active);
+            }
+        };
+        main.post(locateAndFetch);
+        main.postDelayed(locateAndFetch, 1200);
     }
 
     private static String deviceId(Context c) {
@@ -103,7 +125,10 @@ public final class PopupManager {
                 JSONObject req = new JSONObject();
                 req.put("deviceId", id);
                 JSONObject cfg = post("config.php", req);
-                if (cfg == null || !cfg.optBoolean("ok", false)) return;
+                if (cfg == null || !cfg.optBoolean("ok", false)) {
+                    SpiderDebug.log("HSJAR popup: config API returned invalid response: " + cfg);
+                    return;
+                }
                 String version = cfg.optString("announcementVersion", "1");
                 boolean authorized = cfg.optBoolean("authorized", false);
                 SharedPreferences p = a.getSharedPreferences(PREF, Context.MODE_PRIVATE);
@@ -111,7 +136,8 @@ public final class PopupManager {
                 Activity target = current;
                 if (target == null || target.isFinishing()) return;
                 target.runOnUiThread(() -> show(target, id, cfg, version));
-            } catch (Exception ignored) {
+            } catch (Exception error) {
+                SpiderDebug.log("HSJAR popup: config API request failed: " + error);
             } finally {
                 fetching = false;
             }
