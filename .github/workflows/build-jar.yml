@@ -168,7 +168,16 @@ jobs:
               $currentText = Get-Content $f.FullName -Raw
               $existingText = Get-Content $existing -Raw
               if ($currentText -ne $existingText) {
-                throw "Conflicting duplicate XBPQ class descriptor '$desc' in '$existing' and '$($f.FullName)'"
+                Write-Host "DUPLICATE_DESCRIPTOR=$desc"
+                foreach ($candidate in @($existing, $f.FullName)) {
+                  $hash = (Get-FileHash -Algorithm SHA256 $candidate).Hash
+                  Write-Host "DUPLICATE_FILE=$candidate SHA256=$hash"
+                  $lines = Get-Content $candidate
+                  $limit = [Math]::Min($lines.Count, 180)
+                  for ($i = 0; $i -lt $limit; $i++) { Write-Host ("{0:D4}: {1}" -f ($i + 1), $lines[$i]) }
+                  if ($lines.Count -gt $limit) { Write-Host "... truncated $($lines.Count - $limit) lines" }
+                }
+                throw "Conflicting duplicate XBPQ class descriptor '$desc' requires implementation-level review; no class was discarded."
               }
               $skipped++
               continue
