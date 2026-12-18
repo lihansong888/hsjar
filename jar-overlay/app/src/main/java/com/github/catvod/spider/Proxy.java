@@ -11,6 +11,7 @@ import java.io.ByteArrayInputStream;
 import java.lang.reflect.Method;
 import java.util.Map;
 
+// Optional handlers are loaded reflectively to keep the base JAR build independent.
 public class Proxy extends Spider {
 
     public static int localPort = -1;
