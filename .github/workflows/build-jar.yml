@@ -233,7 +233,7 @@ jobs:
           if ($jar.Length -lt 4096) { throw "Generated JAR is suspiciously small ($($jar.Length) bytes)." }
           New-Item -ItemType Directory -Force -Path verify-jar | Out-Null
           Push-Location verify-jar
-          jar xf ..\\jar\\custom_spider.jar classes.dex
+          jar xf ../jar/custom_spider.jar classes.dex
           if (-not (Test-Path classes.dex) -or (Get-Item classes.dex).Length -lt 1024) { throw 'JAR has no meaningful classes.dex.' }
           Pop-Location
       - name: Upload JAR artifact
