@@ -2,59 +2,45 @@
 declare(strict_types=1);
 session_start();
 require __DIR__.'/common.php';
-$config = require __DIR__.'/config.php';
+$config=require __DIR__.'/config.php';
 function h($v): string { return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8'); }
+if(isset($_GET['logout'])){session_destroy();header('Location:index.php');exit;}
 if(isset($_POST['login'])){
-    $hash=$config['admin_password_hash'];
-    if($hash!=='' && hash_equals($config['admin_user'],(string)$_POST['user']) && password_verify((string)$_POST['pass'],$hash)){
-        $_SESSION['hsjar_admin']=1; header('Location: index.php'); exit;
-    }
-    $error='账号或密码错误；请先配置 HSJAR_ADMIN_PASSWORD_HASH。';
+ if(hash_equals((string)$config['admin_user'],(string)($_POST['user']??''))&&!empty($config['admin_password_hash'])&&password_verify((string)($_POST['pass']??''),(string)$config['admin_password_hash'])){session_regenerate_id(true);$_SESSION['hsjar_admin']=1;header('Location:index.php');exit;}
+ $error='账号或密码错误';
 }
-if(isset($_GET['logout'])){session_destroy();header('Location: index.php');exit;}
-if(empty($_SESSION['hsjar_admin'])):
-?><!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HSJAR 管理登录</title>
-<style>body{font:16px Arial;background:#f3f5f8;display:grid;place-items:center;min-height:90vh}.panel{background:white;padding:28px;border-radius:14px;width:min(340px,85vw)}input,button{box-sizing:border-box;width:100%;padding:12px;margin:8px 0}</style>
-<form class="panel" method="post"><h2>HSJAR 后台</h2><?php if(!empty($error))echo '<p>'.h($error).'</p>';?><input name="user" placeholder="管理员账号" required><input name="pass" type="password" placeholder="管理员密码" required><button name="login">登录</button></form>
-<?php exit; endif;
+if(empty($_SESSION['hsjar_admin'])): ?><!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HSJAR 后台登录</title><style>*{box-sizing:border-box}body{font:15px Arial;background:#f3f5f9;display:grid;place-items:center;min-height:100vh;margin:0}.panel{background:white;padding:28px;border-radius:14px;width:min(360px,92vw)}input,button{width:100%;padding:12px;margin:8px 0;border:1px solid #ddd;border-radius:8px}button{background:#1769d2;color:white;border:0}</style><form class="panel" method="post"><h2>HSJAR 后台</h2><?php if(!empty($error))echo '<p>'.h($error).'</p>';?><input name="user" placeholder="管理员账号" required><input name="pass" type="password" placeholder="管理员密码" required><button name="login">登录</button></form></html><?php exit; endif;
 if(isset($_POST['save'])){
-    $image=setting('image');
-    if(isset($_POST['remove_image'])) $image='';
-    if(isset($_FILES['image_file']) && ($_FILES['image_file']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_NO_FILE){
-        $file=$_FILES['image_file'];
-        if($file['error']!==UPLOAD_ERR_OK) $error='图片上传失败，请重新选择。';
-        elseif($file['size']>5*1024*1024) $error='图片不能超过 5MB。';
-        else {
-            $finfo=new finfo(FILEINFO_MIME_TYPE); $mime=$finfo->file($file['tmp_name']);
-            $types=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp','image/gif'=>'gif'];
-            if(!isset($types[$mime])) $error='仅支持 JPG、PNG、WEBP、GIF 图片。';
-            else {
-                $dir=dirname(__DIR__).'/hsjar-images';
-                if(!is_dir($dir)) mkdir($dir,0755,true);
-                $name=bin2hex(random_bytes(16)).'.'.$types[$mime];
-                if(move_uploaded_file($file['tmp_name'],$dir.'/'.$name)) $image='https://'.$_SERVER['HTTP_HOST'].'/hsjar-images/'.$name;
-                else $error='图片保存失败，请检查网站目录权限。';
-            }
-        }
-    }
-    if(empty($error)){
-        foreach(['title','content','button_text','button_url','verify_code'] as $k) save_setting($k,trim((string)($_POST[$k]??'')));
-        save_setting('image',$image);
-        save_setting('require_verify',isset($_POST['require_verify'])?'1':'0');
-        save_setting('announcement_version',(string)((int)setting('announcement_version','1')+1));
-        header('Location: index.php?saved=1');exit;
-    }
+ $image=setting('image');
+ if(isset($_POST['remove_image']))$image='';
+ if(isset($_FILES['image_file'])&&($_FILES['image_file']['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_NO_FILE){
+  $f=$_FILES['image_file'];$info=$f['error']===UPLOAD_ERR_OK?@getimagesize($f['tmp_name']):false;$mime=$info['mime']??'';
+  $types=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp','image/gif'=>'gif'];
+  if($f['error']!==UPLOAD_ERR_OK)$error='图片上传失败';
+  elseif($f['size']>5*1024*1024)$error='图片不能超过5MB';
+  elseif(!$info||!isset($types[$mime]))$error='请选择有效的JPG、PNG、WEBP或GIF图片';
+  else{$dir=dirname(__DIR__).'/hsjar-images';if(!is_dir($dir))@mkdir($dir,0755,true);$name=bin2hex(random_bytes(16)).'.'.$types[$mime];if(is_dir($dir)&&move_uploaded_file($f['tmp_name'],$dir.'/'.$name))$image='https://'.$_SERVER['HTTP_HOST'].'/hsjar-images/'.$name;else $error='图片保存失败，请检查目录权限';}
+ }
+ if(empty($error)){
+  foreach(['title','content','image_width','image_height','image_link','button_text','button_url','verify_code'] as $k)save_setting($k,trim((string)($_POST[$k]??'')));
+  save_setting('image',$image);save_setting('button_enabled',isset($_POST['button_enabled'])?'1':'0');save_setting('require_verify',isset($_POST['require_verify'])?'1':'0');save_setting('announcement_version',(string)((int)setting('announcement_version','1')+1));
+  header('Location:index.php?saved=1');exit;
+ }
 }
-if(isset($_POST['revoke'])){$s=$db->prepare('UPDATE devices SET authorized=0 WHERE id=?');$s->execute([(string)$_POST['revoke']]);header('Location: index.php');exit;}
-$devices=$db->query('SELECT id,authorized,created_at,last_seen FROM devices ORDER BY last_seen DESC')->fetchAll(PDO::FETCH_ASSOC);
-?><!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HSJAR 设备管理</title>
-<style>body{font:15px Arial;background:#f3f5f8;margin:0;padding:18px;color:#222}.wrap{max-width:850px;margin:auto}.card{background:#fff;padding:20px;border-radius:12px;margin:14px 0}input,textarea{box-sizing:border-box;width:100%;padding:10px;margin:6px 0 14px;border:1px solid #ccd2da;border-radius:6px}textarea{min-height:110px}button{padding:9px 14px;border:0;border-radius:6px;background:#1769d2;color:white}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #eee;word-break:break-all}</style><div class="wrap"><h2>HSJAR · 设备管理</h2><p><a href="?logout=1">退出登录</a></p><?php if(isset($_GET['saved']))echo '<p>保存成功</p>';?>
-<form class="card" method="post" enctype="multipart/form-data"><h3>公告与验证设置</h3>
-<label>公告标题</label><input name="title" value="<?=h(setting('title','公告'))?>">
-<label>公告内容</label><textarea name="content"><?=h(setting('content'))?></textarea>
-<label>公告图片（选择本地图片上传，支持 JPG / PNG / WEBP / GIF，最大 5MB）</label><input type="file" name="image_file" accept="image/jpeg,image/png,image/webp,image/gif"><?php if(setting('image')):?><p><img src="<?=h(setting('image'))?>" style="max-width:180px;max-height:120px;object-fit:contain;border:1px solid #ddd;border-radius:6px"></p><label><input style="width:auto" type="checkbox" name="remove_image"> 删除当前图片</label><?php endif;?>
-<label>底部按钮文字</label><input name="button_text" value="<?=h(setting('button_text'))?>">
-<label>底部跳转 URL</label><input name="button_url" value="<?=h(setting('button_url'))?>">
-<label>统一验证码</label><input name="verify_code" value="<?=h(setting('verify_code'))?>">
-<label><input style="width:auto" type="checkbox" name="require_verify" <?=setting('require_verify','1')==='1'?'checked':''?>> 开启验证码验证</label><br><button name="save">保存设置</button></form>
-<div class="card"><h3>设备授权（<?=count($devices)?>）</h3><table><tr><th>设备 ID</th><th>状态</th><th>最近上线</th><th>操作</th></tr><?php foreach($devices as $d):?><tr><td><?=h($d['id'])?></td><td><?=$d['authorized']?'已授权':'未授权'?></td><td><?=h($d['last_seen'])?></td><td><form method="post"><button name="revoke" value="<?=h($d['id'])?>">撤销授权</button></form></td></tr><?php endforeach;?></table></div></div></html>
+if(isset($_POST['device_action'],$_POST['device_id'])){$q=$db->prepare('UPDATE devices SET authorized=? WHERE id=?');$q->execute([$_POST['device_action']==='authorize'?1:0,(string)$_POST['device_id']]);header('Location:index.php#devices');exit;}
+$devices=$db->query('SELECT id,authorized,created_at,last_seen FROM devices ORDER BY last_seen DESC')->fetchAll(PDO::FETCH_ASSOC);$image=setting('image');
+?><!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HSJAR 后台管理</title><style>
+*{box-sizing:border-box}body{font:15px system-ui,"Microsoft YaHei",Arial;background:#f3f5f9;color:#202633;margin:0;padding:16px}.wrap{max-width:960px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center}.top a{color:#1769d2;text-decoration:none}.card{background:#fff;border:1px solid #e8ebf0;border-radius:13px;padding:20px;margin:15px 0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.field{margin-bottom:14px}.full{grid-column:1/-1}label{display:block;font-weight:600;margin-bottom:6px}input[type=text],input[type=url],input[type=number],textarea{width:100%;padding:11px;border:1px solid #d6dce6;border-radius:8px;font:inherit}textarea{min-height:125px}.hint{font-size:12px;color:#788292;margin-top:5px}.check{display:flex;gap:8px;align-items:center;margin:10px 0}.check input{width:auto}.btn{padding:10px 16px;border:0;border-radius:8px;background:#1769d2;color:white;cursor:pointer}.red{background:#c43b43}.gray{background:#667085}.preview{display:flex;gap:14px;align-items:center;margin:12px 0}.preview img{max-width:190px;max-height:120px;object-fit:contain;border:1px solid #ddd;border-radius:8px}.tablewrap{overflow:auto}table{width:100%;min-width:600px;border-collapse:collapse}td,th{text-align:left;padding:10px 8px;border-bottom:1px solid #eee}td:first-child{overflow-wrap:anywhere;max-width:300px}.inline{display:inline}.status{font-size:12px;padding:4px 8px;border-radius:20px;background:#fff0d5;color:#946200}.yes{background:#e4f7eb;color:#16733b}@media(max-width:650px){.grid{grid-template-columns:1fr}.full{grid-column:auto}.card{padding:15px}}
+</style></head><body><div class="wrap"><div class="top"><h2>HSJAR · 后台管理</h2><a href="?logout=1">退出登录</a></div>
+<?php if(isset($_GET['saved'])):?><p style="color:#16733b">设置已保存</p><?php endif;?><?php if(!empty($error)):?><p style="color:#b42318"><?=h($error)?></p><?php endif;?>
+<form class="card" method="post" enctype="multipart/form-data"><h3>公告弹窗</h3><div class="grid">
+<div class="field full"><label>公告标题</label><input type="text" name="title" value="<?=h(setting('title','公告'))?>"></div>
+<div class="field full"><label>公告内容</label><textarea name="content"><?=h(setting('content'))?></textarea></div>
+<div class="field full"><label>公告图片（仅一张）</label><input type="file" name="image_file" accept="image/jpeg,image/png,image/webp,image/gif"><div class="hint">选择本地图片上传或替换；支持 JPG、PNG、WEBP、GIF，最大 5MB。不选择则保留当前图片。</div>
+<?php if($image!==''):?><div class="preview"><img src="<?=h($image)?>" alt="当前图片"><div>当前图片<label class="check"><input type="checkbox" name="remove_image"> 删除图片</label></div></div><?php else:?><div class="hint">未上传图片时，客户端自动隐藏图片区域。</div><?php endif;?></div>
+<div class="field"><label>图片宽度（%）</label><input type="number" name="image_width" min="10" max="60" value="<?=h(setting('image_width','28'))?>"><div class="hint">建议 28%，图片位于正文左侧。</div></div>
+<div class="field"><label>图片高度（dp）</label><input type="number" name="image_height" min="60" max="360" value="<?=h(setting('image_height','180'))?>"><div class="hint">等比例缩放，不拉伸。</div></div>
+<div class="field full"><label>图片点击跳转链接（可不填）</label><input type="url" name="image_link" value="<?=h(setting('image_link'))?>" placeholder="https://..."></div></div>
+<h3>底部自定义按钮</h3><label class="check"><input type="checkbox" name="button_enabled" <?=setting('button_enabled','1')==='1'?'checked':''?>> 显示底部按钮</label><div class="grid"><div class="field"><label>按钮文字</label><input type="text" name="button_text" value="<?=h(setting('button_text'))?>"></div><div class="field"><label>按钮跳转链接</label><input type="url" name="button_url" value="<?=h(setting('button_url'))?>" placeholder="https://..."></div></div>
+<h3>验证码设置</h3><label class="check"><input type="checkbox" name="require_verify" <?=setting('require_verify','1')==='1'?'checked':''?>> 开启验证码（关闭后无需验证即可进入）</label><div class="field"><label>验证码</label><input type="text" name="verify_code" value="<?=h(setting('verify_code'))?>"></div><button class="btn" name="save" value="1">保存全部设置</button></form>
+<section class="card" id="devices"><h3>设备授权管理（<?=count($devices)?> 台）</h3><div class="tablewrap"><table><tr><th>设备 ID</th><th>状态</th><th>首次登记</th><th>最近上线</th><th>操作</th></tr><?php foreach($devices as $d):?><tr><td><?=h($d['id'])?></td><td><span class="status <?=$d['authorized']?'yes':''?>"><?=$d['authorized']?'已授权':'待授权'?></span></td><td><?=h($d['created_at'])?></td><td><?=h($d['last_seen'])?></td><td><form class="inline" method="post"><input type="hidden" name="device_id" value="<?=h($d['id'])?>"><button class="btn <?=$d['authorized']?'red':'gray'?>" name="device_action" value="<?=$d['authorized']?'revoke':'authorize'?>"><?=$d['authorized']?'撤销授权':'批准授权'?></button></form></td></tr><?php endforeach;?><?php if(!$devices):?><tr><td colspan="5">暂无设备记录</td></tr><?php endif;?></table></div></section></div></body></html>
