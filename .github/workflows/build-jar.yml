@@ -28,6 +28,13 @@ jobs:
       - name: Apply overlay
         shell: pwsh
         run: Copy-Item -Path overlay/jar-overlay/* -Destination base -Recurse -Force
+      - name: Verify overlay was applied
+        shell: pwsh
+        working-directory: base
+        run: |
+          $proxy = Get-Content 'app/src/main/java/com/github/catvod/spider/Proxy.java' -Raw
+          if ($proxy -match 'PushAgent\.vod|Kmys\.vod') { throw 'Stale Proxy.java remained after overlay copy.' }
+          if ($proxy -notmatch 'invokeOptional') { throw 'Updated Proxy.java was not copied into base.' }
       - name: Compile Android project
         shell: cmd
         working-directory: base
@@ -66,3 +73,5 @@ jobs:
             base/jar/custom_spider.jar.md5
 
 # Trigger a fresh build after optional proxy handler compatibility fix.
+
+# Build overlay verification guard.
