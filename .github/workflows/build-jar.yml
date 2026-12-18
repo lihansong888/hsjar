@@ -106,12 +106,12 @@ jobs:
           if ($xbpqFiles.Count -lt 5) { throw "XBPQ dex yielded too few classes: $($xbpqFiles.Count)." }
 
           # Build class-descriptor sets, not just filename sets.
-          $baseDescriptors = @{}
+          $baseDescriptors = [System.Collections.Generic.Dictionary[string,bool]]::new([System.StringComparer]::Ordinal)
           foreach ($f in $baseFiles) {
             $line = Select-String -Path $f.FullName -Pattern '^\.class\s+.*?(L[^;]+;)' -CaseSensitive | Select-Object -First 1
             if ($line) { $baseDescriptors[$line.Matches[0].Groups[1].Value] = $true }
           }
-          $xbpqDescriptors = @{}
+          $xbpqDescriptors = [System.Collections.Generic.Dictionary[string,string]]::new([System.StringComparer]::Ordinal)
           foreach ($f in $xbpqFiles) {
             $line = Select-String -Path $f.FullName -Pattern '^\.class\s+.*?(L[^;]+;)' -CaseSensitive | Select-Object -First 1
             if ($line) { $xbpqDescriptors[$line.Matches[0].Groups[1].Value] = $f.FullName }
@@ -130,8 +130,8 @@ jobs:
           # Preserve the selected CatVodSpider runtime's Init/Proxy APIs. Relocate
           # colliding XBPQ implementation/helper classes and rewrite every smali
           # descriptor reference, so neither engine overwrites the other.
-          $relocations = @{}
-          $skipDescriptors = @{}
+          $relocations = [System.Collections.Generic.Dictionary[string,string]]::new([System.StringComparer]::Ordinal)
+          $skipDescriptors = [System.Collections.Generic.Dictionary[string,bool]]::new([System.StringComparer]::Ordinal)
           foreach ($desc in $xbpqDescriptors.Keys) {
             if (-not $baseDescriptors.ContainsKey($desc)) { continue }
             if ($desc -eq $entry) { throw 'XBPQ entry unexpectedly collides with the base spider.' }
@@ -153,7 +153,7 @@ jobs:
 
           $copied = 0
           $skipped = 0
-          $seenXbpqDescriptors = @{}
+          $seenXbpqDescriptors = [System.Collections.Generic.Dictionary[string,string]]::new([System.StringComparer]::Ordinal)
           foreach ($f in $xbpqFiles) {
             $line = Select-String -Path $f.FullName -Pattern '^\.class\s+.*?(L[^;]+;)' -CaseSensitive | Select-Object -First 1
             if (-not $line) { throw "Cannot read class descriptor from $($f.FullName)" }
