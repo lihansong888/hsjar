@@ -131,14 +131,36 @@ public final class PopupManager {
         root.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         String imageUrl = cfg.optString("image", "");
+        LinearLayout body = new LinearLayout(a);
+        body.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams bodyParams = new LinearLayout.LayoutParams(-1, 0, 1);
+        bodyParams.topMargin = 10;
+        root.addView(body, bodyParams);
+
+        TextView content = new TextView(a);
+        content.setText(cfg.optString("content", ""));
+        content.setTextColor(Color.DKGRAY);
+        content.setTextSize(15);
+        content.setPadding(8, 8, 8, 8);
+        ScrollView scroll = new ScrollView(a);
+        scroll.addView(content);
+
         if (imageUrl.startsWith("https://")) {
+            int imageWidth = Math.max(10, Math.min(60, cfg.optInt("imageWidth", 28)));
+            int imageHeight = Math.max(60, Math.min(360, cfg.optInt("imageHeight", 180)));
             ImageView image = new ImageView(a);
             image.setAdjustViewBounds(true);
             image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(-1, 130);
-            ip.gravity = Gravity.CENTER;
-            ip.topMargin = 10;
-            root.addView(image, ip);
+            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(0, imageHeight, imageWidth);
+            ip.gravity = Gravity.CENTER_VERTICAL;
+            body.addView(image, ip);
+            String imageLink = cfg.optString("imageLink", "");
+            if (imageLink.startsWith("https://") || imageLink.startsWith("http://")) {
+                image.setOnClickListener(v -> {
+                    try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(imageLink))); }
+                    catch (Exception ignored) {}
+                });
+            }
             IO.execute(() -> {
                 try {
                     HttpURLConnection c = (HttpURLConnection) new URL(imageUrl).openConnection();
@@ -149,16 +171,11 @@ public final class PopupManager {
                     if (bitmap != null && !a.isFinishing()) a.runOnUiThread(() -> image.setImageBitmap(bitmap));
                 } catch (Exception ignored) {}
             });
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -1, 100 - imageWidth);
+            body.addView(scroll, cp);
+        } else {
+            body.addView(scroll, new LinearLayout.LayoutParams(-1, -1));
         }
-
-        TextView content = new TextView(a);
-        content.setText(cfg.optString("content", ""));
-        content.setTextColor(Color.DKGRAY);
-        content.setTextSize(15);
-        content.setPadding(0, 14, 0, 14);
-        ScrollView scroll = new ScrollView(a);
-        scroll.addView(content);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
         boolean need = cfg.optBoolean("requireVerify", true);
         boolean authorized = cfg.optBoolean("authorized", false);
@@ -181,7 +198,7 @@ public final class PopupManager {
 
         String buttonText = cfg.optString("buttonText", "");
         String buttonUrl = cfg.optString("buttonUrl", "");
-        if (!buttonText.trim().isEmpty()) {
+        if (cfg.optBoolean("buttonEnabled", true) && !buttonText.trim().isEmpty()) {
             Button jump = new Button(a);
             jump.setText(buttonText);
             actions.addView(jump, new LinearLayout.LayoutParams(-1, -2));
