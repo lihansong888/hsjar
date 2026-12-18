@@ -238,7 +238,10 @@ public final class PopupManager {
             root.addView(actions, ap);
         }
 
-        AlertDialog dialog = new AlertDialog.Builder(a).setView(root).setCancelable(true).create();
+        final boolean locked = need && !authorized;
+        final boolean[] passed = { !locked };
+        AlertDialog dialog = new AlertDialog.Builder(a).setView(root).setCancelable(!locked).create();
+        dialog.setCanceledOnTouchOutside(!locked);
         verify.setOnClickListener(v -> {
             String value = code.getText().toString().trim();
             IO.execute(() -> {
@@ -248,15 +251,22 @@ public final class PopupManager {
                     req.put("code", value);
                     JSONObject result = post("verify.php", req);
                     a.runOnUiThread(() -> {
-                        if (result != null && result.optBoolean("ok", false)) root.removeView(verifyArea);
-                        else code.setError("验证码错误");
+                        if (result != null && result.optBoolean("ok", false)) {
+                            passed[0] = true;
+                            root.removeView(verifyArea);
+                            dialog.setCancelable(true);
+                            dialog.setCanceledOnTouchOutside(true);
+                        } else code.setError("验证码错误");
                     });
                 } catch (Exception e) {
                     a.runOnUiThread(() -> code.setError("验证失败，请重试"));
                 }
             });
         });
-        dialog.setOnDismissListener(d -> showing = false);
+        dialog.setOnDismissListener(d -> {
+            showing = false;
+            if (passed[0]) a.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString("shown_version", version).apply();
+        });
         dialog.show();
         Window w = dialog.getWindow();
         if (w != null) {

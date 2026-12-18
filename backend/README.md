@@ -34,3 +34,16 @@ php -r "echo password_hash('请替换为自己的强密码', PASSWORD_DEFAULT), 
 - POST `api/verify.php`：`{ "deviceId": "UUID", "code": "验证码" }`，验证成功后授权设备
 
 验证码不会通过公告配置接口下发。请只使用 HTTPS，不要开放数据库目录。
+
+## 安全设置（重要）
+
+- **保护数据库目录**：`backend/data/.htaccess` 只对 Apache 生效。如果使用 Nginx（含宝塔），必须在站点配置中加入：
+  ```nginx
+  location ~ ^/backend/data/ { deny all; }
+  location ~ ^/backend/(config|common)\.php$ { deny all; }
+  ```
+  部署后请用浏览器访问 `https://你的域名/backend/data/hsjar.sqlite`，应返回 403/404，而不是下载文件。
+- **验证码加密存储**：验证码使用管理员密码哈希派生的密钥加密后存入数据库。更换 `HSJAR_ADMIN_PASSWORD_HASH` 后需在后台重新填写一次验证码。
+- **失败次数限制**：设备验证码每 10 分钟最多失败 5 次（同一 IP 20 次）；后台登录每 15 分钟最多失败 8 次；同一 IP 每小时最多登记 30 台新设备。
+- **反向代理/CDN**：默认只信任 `REMOTE_ADDR`。如果站点放在可信的反向代理或 CDN 之后，设置环境变量 `HSJAR_TRUST_PROXY=1`，否则所有访客会被当成同一个 IP。
+- **图片域名**：默认使用请求的 Host 生成图片地址，建议设置环境变量 `HSJAR_PUBLIC_HOST=你的域名`。
