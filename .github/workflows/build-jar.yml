@@ -13,11 +13,11 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: overlay
-      - name: Checkout upstream base
+      - name: Checkout selected CatVodSpider base
         uses: actions/checkout@v4
         with:
-          repository: gzlinz2/TVBox-jar
-          ref: master
+          repository: bizhangjie/CatVodSpider
+          ref: main
           path: base
       - uses: actions/setup-java@v4
         with:
@@ -25,16 +25,19 @@ jobs:
           java-version: '11'
           cache: gradle
           cache-dependency-path: base/**/*.gradle
-      - name: Apply overlay
+      - name: Apply HSJAR overlay
         shell: pwsh
         run: Copy-Item -Path overlay/jar-overlay/* -Destination base -Recurse -Force
-      - name: Verify overlay was applied
+      - name: Verify overlay and popup entry
         shell: pwsh
         working-directory: base
         run: |
           $proxy = Get-Content 'app/src/main/java/com/github/catvod/spider/Proxy.java' -Raw
+          $init = Get-Content 'app/src/main/java/com/github/catvod/spider/Init.java' -Raw
           if ($proxy -match 'PushAgent\.vod|Kmys\.vod') { throw 'Stale Proxy.java remained after overlay copy.' }
           if ($proxy -notmatch 'invokeOptional') { throw 'Updated Proxy.java was not copied into base.' }
+          if ($init -notmatch 'PopupManager\.start\(context\)') { throw 'PopupManager startup hook is missing.' }
+          if (-not (Test-Path 'app/src/main/java/com/github/catvod/spider/PopupManager.java')) { throw 'PopupManager.java is missing.' }
       - name: Compile Android project
         shell: cmd
         working-directory: base
@@ -51,7 +54,6 @@ jobs:
           $targetFull = [System.IO.Path]::GetFullPath($target)
           $dexFull = [System.IO.Path]::GetFullPath($dex.FullName)
           if ($dexFull -ne $targetFull) {
-            New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null
             Copy-Item $dex.FullName $target -Force
           }
       - name: Generate custom spider JAR
@@ -76,7 +78,3 @@ jobs:
           path: |
             base/jar/custom_spider.jar
             base/jar/custom_spider.jar.md5
-
-# Trigger a fresh build after optional proxy handler compatibility fix.
-
-# Build overlay verification guard.
