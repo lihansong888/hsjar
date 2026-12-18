@@ -96,9 +96,12 @@ jobs:
             if ($line) { $xbpqDescriptors[$line.Matches[0].Groups[1].Value] = $f.FullName }
           }
 
-          # XBPQ's public entry stays at csp_XBPQ's expected class name.
+          # Diagnose the actual public class names in the supplied XBPQ dex before selecting an entry.
+          $namedCandidates = @($xbpqDescriptors.Keys | Where-Object { $_ -match '(?i)xbpq' } | Sort-Object)
+          'XBPQ-related class descriptors found in supplied engine:'
+          if ($namedCandidates.Count -gt 0) { $namedCandidates | ForEach-Object { Write-Host $_ } } else { Write-Host '(none)' }
           $entry = 'Lcom/github/catvod/spider/XBPQ;'
-          if (-not $xbpqDescriptors.ContainsKey($entry)) { throw 'XBPQ entry class com.github.catvod.spider.XBPQ was not found.' }
+          if (-not $xbpqDescriptors.ContainsKey($entry)) { throw ('Expected csp_XBPQ entry is absent. Actual XBPQ-related descriptors: ' + ($namedCandidates -join ', ')) }
 
           # Preserve the selected CatVodSpider runtime's Init/Proxy APIs. Relocate
           # colliding XBPQ implementation/helper classes and rewrite every smali
