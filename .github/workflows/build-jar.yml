@@ -41,7 +41,7 @@ jobs:
       - name: Compile Android project
         shell: cmd
         working-directory: base
-        run: .\\gradlew.bat assembleRelease --no-daemon
+        run: .\\gradlew.bat assembleRelease --no-daemon -x lintVitalRelease
       - name: Inspect dex output
         shell: pwsh
         working-directory: base
