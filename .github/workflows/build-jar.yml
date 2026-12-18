@@ -68,9 +68,13 @@ jobs:
           rm -rf jar/spider.jar/smali/com/github/catvod/parser
           rm -rf jar/spider.jar/smali/com/github/catvod/js
           mkdir -p jar/spider.jar/smali/com/github/catvod
-          mv jar/Smali_classes/com/github/catvod/spider jar/spider.jar/smali/com/github/catvod/
-          mv jar/Smali_classes/com/github/catvod/parser jar/spider.jar/smali/com/github/catvod/
-          mv jar/Smali_classes/com/github/catvod/js jar/spider.jar/smali/com/github/catvod/
+          test -d jar/Smali_classes/com/github/catvod/spider
+          for part in spider parser js; do
+            source="jar/Smali_classes/com/github/catvod/$part"
+            if [ -d "$source" ]; then
+              mv "$source" jar/spider.jar/smali/com/github/catvod/
+            fi
+          done
           java -jar jar/3rd/apktool_2.4.1.jar b jar/spider.jar -c
           mv jar/spider.jar/dist/dex.jar jar/custom_spider.jar
           md5sum jar/custom_spider.jar | awk '{print $1}' > jar/custom_spider.jar.md5
