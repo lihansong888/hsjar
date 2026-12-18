@@ -132,11 +132,27 @@ jobs:
 
           $copied = 0
           $skipped = 0
+          $seenXbpqDescriptors = @{}
           foreach ($f in $xbpqFiles) {
             $line = Select-String -Path $f.FullName -Pattern '^\.class\s+.*?(L[^;]+;)' -CaseSensitive | Select-Object -First 1
             if (-not $line) { throw "Cannot read class descriptor from $($f.FullName)" }
             $desc = $line.Matches[0].Groups[1].Value
             if ($skipDescriptors.ContainsKey($desc)) { $skipped++; continue }
+
+            # Some packaged XBPQ builds contain the same class descriptor in
+            # more than one smali file. Keep one definition; never silently
+            # discard a different implementation with the same descriptor.
+            if ($seenXbpqDescriptors.ContainsKey($desc)) {
+              $existing = $seenXbpqDescriptors[$desc]
+              $currentText = Get-Content $f.FullName -Raw
+              $existingText = Get-Content $existing -Raw
+              if ($currentText -ne $existingText) {
+                throw "Conflicting duplicate XBPQ class descriptor '$desc' in '$existing' and '$($f.FullName)'"
+              }
+              $skipped++
+              continue
+            }
+            $seenXbpqDescriptors[$desc] = $f.FullName
 
             $content = Get-Content $f.FullName -Raw
             foreach ($oldDesc in $relocations.Keys) {
