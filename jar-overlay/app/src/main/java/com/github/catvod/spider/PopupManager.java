@@ -11,7 +11,10 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
@@ -30,7 +33,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class PopupManager {
-    // HSJAR backend API.
     private static final String API_BASE = "https://tvboxjar.lihansong.top/backend/api/";
     private static final String PREF = "hsjar_popup";
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
@@ -38,6 +40,9 @@ public final class PopupManager {
     private static volatile Activity current;
 
     private PopupManager() {}
+    private static int dp(Context c, float value) {
+        return (int)(value * c.getResources().getDisplayMetrics().density + 0.5f);
+    }
 
     public static void start(Context context) {
         if (context == null || registered) return;
@@ -46,7 +51,7 @@ public final class PopupManager {
         synchronized (PopupManager.class) {
             if (registered) return;
             registered = true;
-            ((Application) app).registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+            ((Application)app).registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
                 public void onActivityCreated(Activity a, android.os.Bundle b) {}
                 public void onActivityStarted(Activity a) {}
                 public void onActivityResumed(Activity a) { current = a; fetchAndShow(a); }
@@ -56,7 +61,7 @@ public final class PopupManager {
                 public void onActivityDestroyed(Activity a) { if (current == a) current = null; showing = false; }
             });
         }
-        if (context instanceof Activity) fetchAndShow((Activity) context);
+        if (context instanceof Activity) fetchAndShow((Activity)context);
     }
 
     private static String deviceId(Context c) {
@@ -70,8 +75,7 @@ public final class PopupManager {
     }
 
     private static JSONObject post(String endpoint, JSONObject data) throws Exception {
-        if (API_BASE.contains("YOUR-DOMAIN")) return null;
-        HttpURLConnection c = (HttpURLConnection) new URL(API_BASE + endpoint).openConnection();
+        HttpURLConnection c = (HttpURLConnection)new URL(API_BASE + endpoint).openConnection();
         c.setRequestMethod("POST");
         c.setConnectTimeout(8000);
         c.setReadTimeout(8000);
@@ -91,7 +95,7 @@ public final class PopupManager {
     }
 
     private static void fetchAndShow(Activity a) {
-        if (a == null || a.isFinishing() || showing || fetching || API_BASE.contains("YOUR-DOMAIN")) return;
+        if (a == null || a.isFinishing() || showing || fetching) return;
         fetching = true;
         final String id = deviceId(a);
         IO.execute(() -> {
@@ -114,13 +118,54 @@ public final class PopupManager {
         });
     }
 
+    private static class SquareImageView extends ImageView {
+        SquareImageView(Context c) { super(c); }
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int width = MeasureSpec.getSize(widthMeasureSpec);
+            super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY));
+        }
+    }
+
+    private static class LimitedScrollView extends ScrollView {
+        private final int maxHeight;
+        LimitedScrollView(Context c, int max) { super(c); maxHeight = max; }
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int h = MeasureSpec.getSize(heightMeasureSpec);
+            if (h > maxHeight) heightMeasureSpec = MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST);
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+        }
+    }
+
+    private static void openUrl(Activity a, String url) {
+        if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) return;
+        try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); }
+        catch (Exception ignored) {}
+    }
+
+    private static void addButton(Activity a, LinearLayout row, JSONObject cfg, String textKey, String urlKey) {
+        String label = cfg.optString(textKey, "").trim();
+        String url = cfg.optString(urlKey, "");
+        if (label.length() == 0) return;
+        Button button = new Button(a);
+        button.setText(label);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1f);
+        p.leftMargin = dp(a, 4);
+        p.rightMargin = dp(a, 4);
+        row.addView(button, p);
+        button.setOnClickListener(v -> openUrl(a, url));
+    }
+
     private static void show(Activity a, String id, JSONObject cfg, String version) {
         if (showing || a.isFinishing()) return;
         showing = true;
+        DisplayMetrics dm = a.getResources().getDisplayMetrics();
+        int dialogWidth = Math.min((int)(dm.widthPixels * 0.86f), dp(a, 720));
 
         LinearLayout root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(22, 18, 22, 16);
+        int pad = Math.max(dp(a, 14), Math.min(dp(a, 24), dialogWidth / 24));
+        root.setPadding(pad, pad, pad, pad);
         root.setBackground(round(Color.WHITE));
 
         TextView title = new TextView(a);
@@ -130,40 +175,31 @@ public final class PopupManager {
         title.setGravity(Gravity.CENTER);
         root.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
-        String imageUrl = cfg.optString("image", "");
         LinearLayout body = new LinearLayout(a);
         body.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams bodyParams = new LinearLayout.LayoutParams(-1, 0, 1);
-        bodyParams.topMargin = 10;
+        LinearLayout.LayoutParams bodyParams = new LinearLayout.LayoutParams(-1, -2);
+        bodyParams.topMargin = dp(a, 10);
         root.addView(body, bodyParams);
 
         TextView content = new TextView(a);
         content.setText(cfg.optString("content", ""));
         content.setTextColor(Color.DKGRAY);
         content.setTextSize(15);
-        content.setPadding(8, 8, 8, 8);
-        ScrollView scroll = new ScrollView(a);
+        content.setPadding(dp(a, 8), dp(a, 8), dp(a, 8), dp(a, 8));
+        LimitedScrollView scroll = new LimitedScrollView(a, (int)(dm.heightPixels * 0.58f));
         scroll.addView(content);
 
+        String imageUrl = cfg.optString("image", "");
         if (imageUrl.startsWith("https://")) {
             int imageWidth = Math.max(10, Math.min(60, cfg.optInt("imageWidth", 28)));
-            int imageHeight = Math.max(60, Math.min(360, cfg.optInt("imageHeight", 180)));
-            ImageView image = new ImageView(a);
-            image.setAdjustViewBounds(true);
+            SquareImageView image = new SquareImageView(a);
             image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(0, imageHeight, imageWidth);
+            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(0, -2, imageWidth);
             ip.gravity = Gravity.CENTER_VERTICAL;
             body.addView(image, ip);
-            String imageLink = cfg.optString("imageLink", "");
-            if (imageLink.startsWith("https://") || imageLink.startsWith("http://")) {
-                image.setOnClickListener(v -> {
-                    try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(imageLink))); }
-                    catch (Exception ignored) {}
-                });
-            }
             IO.execute(() -> {
                 try {
-                    HttpURLConnection c = (HttpURLConnection) new URL(imageUrl).openConnection();
+                    HttpURLConnection c = (HttpURLConnection)new URL(imageUrl).openConnection();
                     c.setConnectTimeout(7000);
                     c.setReadTimeout(7000);
                     Bitmap bitmap = BitmapFactory.decodeStream(c.getInputStream());
@@ -171,10 +207,9 @@ public final class PopupManager {
                     if (bitmap != null && !a.isFinishing()) a.runOnUiThread(() -> image.setImageBitmap(bitmap));
                 } catch (Exception ignored) {}
             });
-            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -1, 100 - imageWidth);
-            body.addView(scroll, cp);
+            body.addView(scroll, new LinearLayout.LayoutParams(0, -2, 100 - imageWidth));
         } else {
-            body.addView(scroll, new LinearLayout.LayoutParams(-1, -1));
+            body.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
         }
 
         boolean need = cfg.optBoolean("requireVerify", true);
@@ -195,30 +230,15 @@ public final class PopupManager {
         LinearLayout actions = new LinearLayout(a);
         actions.setGravity(Gravity.CENTER);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-
-        String buttonText = cfg.optString("buttonText", "");
-        String buttonUrl = cfg.optString("buttonUrl", "");
-        if (cfg.optBoolean("buttonEnabled", true) && !buttonText.trim().isEmpty()) {
-            Button jump = new Button(a);
-            jump.setText(buttonText);
-            LinearLayout.LayoutParams jp = new LinearLayout.LayoutParams(0, -2, 1f);
-            jp.rightMargin = 6;
-            actions.addView(jump, jp);
-            jump.setOnClickListener(v -> {
-                if (buttonUrl.startsWith("https://") || buttonUrl.startsWith("http://")) {
-                    try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(buttonUrl))); }
-                    catch (Exception ignored) {}
-                }
-            });
+        addButton(a, actions, cfg, "button1Text", "button1Url");
+        addButton(a, actions, cfg, "button2Text", "button2Url");
+        if (actions.getChildCount() > 0) {
+            LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, -2);
+            ap.topMargin = dp(a, 8);
+            root.addView(actions, ap);
         }
-        Button close = new Button(a);
-        close.setText("知道了");
-        LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(0, -2, 1f);
-        closeParams.leftMargin = 6;
-        actions.addView(close, closeParams);
-        root.addView(actions);
 
-        AlertDialog dialog = new AlertDialog.Builder(a).setView(root).setCancelable(false).create();
+        AlertDialog dialog = new AlertDialog.Builder(a).setView(root).setCancelable(true).create();
         verify.setOnClickListener(v -> {
             String value = code.getText().toString().trim();
             IO.execute(() -> {
@@ -228,25 +248,21 @@ public final class PopupManager {
                     req.put("code", value);
                     JSONObject result = post("verify.php", req);
                     a.runOnUiThread(() -> {
-                        if (result != null && result.optBoolean("ok", false)) {
-                            root.removeView(verifyArea);
-                        } else {
-                            code.setError("验证码错误");
-                        }
+                        if (result != null && result.optBoolean("ok", false)) root.removeView(verifyArea);
+                        else code.setError("验证码错误");
                     });
                 } catch (Exception e) {
                     a.runOnUiThread(() -> code.setError("验证失败，请重试"));
                 }
             });
         });
-        close.setOnClickListener(v -> {
-            if (need && !authorized && verifyArea.getParent() == root) return;
-            a.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString("shown_version", version).apply();
-            dialog.dismiss();
-        });
         dialog.setOnDismissListener(d -> showing = false);
         dialog.show();
-        if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        Window w = dialog.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawableResource(android.R.color.transparent);
+            w.setLayout(dialogWidth, WindowManager.LayoutParams.WRAP_CONTENT);
+        }
     }
 
     private static android.graphics.drawable.Drawable round(int color) {
