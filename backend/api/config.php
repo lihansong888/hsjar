@@ -13,6 +13,7 @@ json_out([
  'button1Url'=>setting('button1_url',setting('button_url','')),
  'button2Text'=>setting('button2_text',''),
  'button2Url'=>setting('button2_url',''),
+ 'popupEnabled'=>setting('popup_enabled','1')==='1',
  'requireVerify'=>$require,
  'authorized'=>!$require||(int)$device['authorized']===1,
  'announcementVersion'=>setting('announcement_version','1')

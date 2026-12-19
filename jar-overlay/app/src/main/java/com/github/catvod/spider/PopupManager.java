@@ -131,6 +131,8 @@ public final class PopupManager {
                 }
                 String version = cfg.optString("announcementVersion", "1");
                 boolean authorized = cfg.optBoolean("authorized", false);
+                // Admin switch: announcement off. Devices that still must verify keep the gate.
+                if (!cfg.optBoolean("popupEnabled", true) && (authorized || !cfg.optBoolean("requireVerify", true))) return;
                 SharedPreferences p = a.getSharedPreferences(PREF, Context.MODE_PRIVATE);
                 if (authorized) {
                     if (version.equals(p.getString("shown_version", ""))) return;
