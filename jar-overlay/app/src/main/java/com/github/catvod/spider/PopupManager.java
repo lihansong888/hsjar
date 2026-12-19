@@ -194,6 +194,9 @@ public final class PopupManager {
         b.setBackground(sl);
         b.setTextColor(0xFF1769D2);
         b.setAllCaps(false);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setPadding(b.getPaddingLeft(), 10, b.getPaddingRight(), 10);
         if (android.os.Build.VERSION.SDK_INT >= 21) {
             b.setStateListAnimator(null);
             b.setElevation(0f);
@@ -236,7 +239,7 @@ public final class PopupManager {
         LinearLayout root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = land ? dp(a, 16) : Math.max(dp(a, 14), Math.min(dp(a, 24), dialogWidth / 24));
-        root.setPadding(pad, pad, pad, pad);
+        root.setPadding(pad, pad, pad, pad * 2 / 3);
         root.setBackground(round(Color.WHITE));
 
         TextView title = new TextView(a);
@@ -325,7 +328,7 @@ public final class PopupManager {
         }
         if (actions.getChildCount() > 0) {
             LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, -2);
-            ap.topMargin = dp(a, land ? 10 : 22);
+            ap.topMargin = dp(a, land ? 18 : 24);
             root.addView(actions, ap);
         }
 
