@@ -226,11 +226,16 @@ public final class PopupManager {
         if (showing || a.isFinishing()) return;
         showing = true;
         DisplayMetrics dm = a.getResources().getDisplayMetrics();
-        int dialogWidth = Math.min((int)(dm.widthPixels * 0.86f), dp(a, 720));
+        // Size by screen proportion. Portrait keeps the original 86% width; a wide
+        // (landscape / TV) screen gets a narrower, shorter dialog instead of filling it.
+        final boolean land = dm.widthPixels > dm.heightPixels;
+        int dialogWidth = land
+                ? Math.min((int)(dm.widthPixels * 0.58f), dp(a, 600))
+                : Math.min((int)(dm.widthPixels * 0.86f), dp(a, 720));
 
         LinearLayout root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
-        int pad = Math.max(dp(a, 14), Math.min(dp(a, 24), dialogWidth / 24));
+        int pad = land ? dp(a, 16) : Math.max(dp(a, 14), Math.min(dp(a, 24), dialogWidth / 24));
         root.setPadding(pad, pad, pad, pad);
         root.setBackground(round(Color.WHITE));
 
@@ -252,7 +257,7 @@ public final class PopupManager {
         content.setTextColor(Color.DKGRAY);
         content.setTextSize(15);
         content.setPadding(dp(a, 8), dp(a, 8), dp(a, 8), dp(a, 8));
-        LimitedScrollView scroll = new LimitedScrollView(a, (int)(dm.heightPixels * 0.58f));
+        LimitedScrollView scroll = new LimitedScrollView(a, (int)(dm.heightPixels * (land ? 0.26f : 0.58f)));
         scroll.addView(content);
 
         String imageUrl = cfg.optString("image", "");
@@ -261,6 +266,11 @@ public final class PopupManager {
             SquareImageView image = new SquareImageView(a);
             image.setScaleType(ImageView.ScaleType.FIT_CENTER);
             LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(0, -2, imageWidth);
+            if (land) {
+                // Keep the picture proportional to screen height, not to the wide dialog.
+                int side = Math.min(dialogWidth * imageWidth / 100, (int)(dm.heightPixels * 0.26f));
+                ip = new LinearLayout.LayoutParams(side, -2);
+            }
             ip.gravity = Gravity.CENTER_VERTICAL;
             body.addView(image, ip);
             IO.execute(() -> {
@@ -273,7 +283,7 @@ public final class PopupManager {
                     if (bitmap != null && !a.isFinishing()) a.runOnUiThread(() -> image.setImageBitmap(bitmap));
                 } catch (Exception ignored) {}
             });
-            body.addView(scroll, new LinearLayout.LayoutParams(0, -2, 100 - imageWidth));
+            body.addView(scroll, land ? new LinearLayout.LayoutParams(0, -2, 1f) : new LinearLayout.LayoutParams(0, -2, 100 - imageWidth));
         } else {
             body.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
         }
@@ -293,7 +303,7 @@ public final class PopupManager {
         if (mustVerifyNow) {
             verifyArea.addView(code, new LinearLayout.LayoutParams(-1, -2));
             LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(-1, -2);
-            vp.topMargin = dp(a, 14);
+            vp.topMargin = dp(a, land ? 8 : 14);
             root.addView(verifyArea, vp);
         }
 
@@ -315,7 +325,7 @@ public final class PopupManager {
         }
         if (actions.getChildCount() > 0) {
             LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, -2);
-            ap.topMargin = dp(a, 22);
+            ap.topMargin = dp(a, land ? 10 : 22);
             root.addView(actions, ap);
         }
 
