@@ -190,7 +190,9 @@ public final class PopupManager {
 
     // Equal-width cell; a null view leaves an empty cell so the others keep their place.
     private static void addCell(Activity a, LinearLayout row, View view) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1f);
+        // A bare View with wrap_content would expand to the full available height,
+        // so an empty cell gets an explicit 1px height.
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, view == null ? 1 : -2, 1f);
         p.leftMargin = dp(a, 4);
         p.rightMargin = dp(a, 4);
         if (view == null) view = new View(a);
