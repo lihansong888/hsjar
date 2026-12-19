@@ -40,7 +40,7 @@ public final class PopupManager {
     private static final String API_BASE = "https://tvboxjar.lihansong.top/backend/api/";
     private static final String PREF = "hsjar_popup";
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
-    private static volatile boolean registered, showing, fetching;
+    private static volatile boolean registered, showing, fetching, shownThisLaunch;
     private static volatile Activity current;
 
     private PopupManager() {}
@@ -136,11 +136,11 @@ public final class PopupManager {
                 if (!cfg.optBoolean("popupEnabled", true) && (authorized || !cfg.optBoolean("requireVerify", true))) return;
                 SharedPreferences p = a.getSharedPreferences(PREF, Context.MODE_PRIVATE);
                 if (authorized) {
-                    if (version.equals(p.getString("shown_version", ""))) return;
-                    // Mark the announcement as presented before opening it. This
-                    // prevents Activity changes during playback/navigation from
-                    // reopening the same announcement repeatedly.
-                    p.edit().putString("shown_version", version).apply();
+                    // Show once per app launch (not once per announcement version), so it
+                    // appears every time the app is opened. Marking it before opening
+                    // stops Activity changes during playback from reopening it.
+                    if (shownThisLaunch) return;
+                    shownThisLaunch = true;
                 }
                 Activity target = current;
                 if (target == null || target.isFinishing()) return;
