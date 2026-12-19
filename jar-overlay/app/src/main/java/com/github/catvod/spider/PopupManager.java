@@ -211,15 +211,15 @@ public final class PopupManager {
         return button;
     }
 
-    // Equal-width cell; a null view leaves an empty cell so the others keep their place.
-    private static void addCell(Activity a, LinearLayout row, View view) {
-        // A bare View with wrap_content would expand to the full available height,
-        // so an empty cell gets an explicit 1px height.
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, view == null ? 1 : -2, 1f);
-        p.leftMargin = dp(a, 4);
-        p.rightMargin = dp(a, 4);
-        if (view == null) view = new View(a);
-        row.addView(view, p);
+    // Equal-width cell whose content is pinned left, centre or right, so the
+    // custom buttons sit near the dialog edges and the verify button stays centred.
+    private static void addCell(Activity a, LinearLayout row, View view, int gravity) {
+        android.widget.FrameLayout cell = new android.widget.FrameLayout(a);
+        if (view != null) {
+            if (view instanceof Button) ((Button) view).setMinWidth(dp(a, 110));
+            cell.addView(view, new android.widget.FrameLayout.LayoutParams(-2, -2, gravity));
+        }
+        row.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
     }
 
     private static void show(Activity a, String id, JSONObject cfg, String version) {
@@ -292,7 +292,9 @@ public final class PopupManager {
         final boolean mustVerifyNow = need && !authorized;
         if (mustVerifyNow) {
             verifyArea.addView(code, new LinearLayout.LayoutParams(-1, -2));
-            root.addView(verifyArea);
+            LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(-1, -2);
+            vp.topMargin = dp(a, 14);
+            root.addView(verifyArea, vp);
         }
 
         // One bottom row: [custom button 1] [verify] [custom button 2].
@@ -304,16 +306,16 @@ public final class PopupManager {
         Button b1 = makeButton(a, cfg, "button1Text", "button1Url");
         Button b2 = makeButton(a, cfg, "button2Text", "button2Url");
         if (mustVerifyNow) {
-            addCell(a, actions, b1);
-            addCell(a, actions, verify);
-            addCell(a, actions, b2);
+            addCell(a, actions, b1, Gravity.START | Gravity.CENTER_VERTICAL);
+            addCell(a, actions, verify, Gravity.CENTER);
+            addCell(a, actions, b2, Gravity.END | Gravity.CENTER_VERTICAL);
         } else {
-            if (b1 != null) addCell(a, actions, b1);
-            if (b2 != null) addCell(a, actions, b2);
+            if (b1 != null) addCell(a, actions, b1, b2 != null ? (Gravity.START | Gravity.CENTER_VERTICAL) : Gravity.CENTER);
+            if (b2 != null) addCell(a, actions, b2, b1 != null ? (Gravity.END | Gravity.CENTER_VERTICAL) : Gravity.CENTER);
         }
         if (actions.getChildCount() > 0) {
             LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, -2);
-            ap.topMargin = dp(a, 8);
+            ap.topMargin = dp(a, 22);
             root.addView(actions, ap);
         }
 
