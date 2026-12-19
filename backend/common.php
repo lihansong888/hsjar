@@ -86,7 +86,8 @@ function touch_device(string $id): array {
         $row['last_seen']=$now; return $row;
     }
     $ip=client_ip();
-    if(rate_count('newdev',$ip,3600)>=30)json_out(['ok'=>false,'error'=>'too_many_requests'],429);
+    $perHour=max(1,(int)(getenv('HSJAR_NEWDEV_PER_HOUR')?:120));
+    if(rate_count('newdev',$ip,3600)>=$perHour)json_out(['ok'=>false,'error'=>'too_many_requests'],429);
     if((int)$db->query('SELECT COUNT(*) FROM devices')->fetchColumn()>=50000)json_out(['ok'=>false,'error'=>'device_limit'],429);
     rate_hit('newdev',$ip);
     $db->prepare('INSERT INTO devices(id,created_at,last_seen) VALUES(?,?,?)')->execute([$id,$now,$now]);
