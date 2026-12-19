@@ -13,6 +13,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
+import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -177,17 +178,23 @@ public final class PopupManager {
         catch (Exception ignored) {}
     }
 
-    private static void addButton(Activity a, LinearLayout row, JSONObject cfg, String textKey, String urlKey) {
+    private static Button makeButton(Activity a, JSONObject cfg, String textKey, String urlKey) {
         String label = cfg.optString(textKey, "").trim();
         String url = cfg.optString(urlKey, "");
-        if (label.length() == 0) return;
+        if (label.length() == 0) return null;
         Button button = new Button(a);
         button.setText(label);
+        button.setOnClickListener(v -> openUrl(a, url));
+        return button;
+    }
+
+    // Equal-width cell; a null view leaves an empty cell so the others keep their place.
+    private static void addCell(Activity a, LinearLayout row, View view) {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1f);
         p.leftMargin = dp(a, 4);
         p.rightMargin = dp(a, 4);
-        row.addView(button, p);
-        button.setOnClickListener(v -> openUrl(a, url));
+        if (view == null) view = new View(a);
+        row.addView(view, p);
     }
 
     private static void show(Activity a, String id, JSONObject cfg, String version) {
@@ -256,17 +263,28 @@ public final class PopupManager {
         code.setHint("请输入验证码");
         Button verify = new Button(a);
         verify.setText("验证并继续");
-        if (need && !authorized) {
+        final boolean mustVerifyNow = need && !authorized;
+        if (mustVerifyNow) {
             verifyArea.addView(code, new LinearLayout.LayoutParams(-1, -2));
-            verifyArea.addView(verify, new LinearLayout.LayoutParams(-1, -2));
             root.addView(verifyArea);
         }
 
+        // One bottom row: [custom button 1] [verify] [custom button 2].
+        // Verify sits in the middle; once verified it is hidden (not removed),
+        // so the custom buttons keep their left and right positions.
         LinearLayout actions = new LinearLayout(a);
         actions.setGravity(Gravity.CENTER);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        addButton(a, actions, cfg, "button1Text", "button1Url");
-        addButton(a, actions, cfg, "button2Text", "button2Url");
+        Button b1 = makeButton(a, cfg, "button1Text", "button1Url");
+        Button b2 = makeButton(a, cfg, "button2Text", "button2Url");
+        if (mustVerifyNow) {
+            addCell(a, actions, b1);
+            addCell(a, actions, verify);
+            addCell(a, actions, b2);
+        } else {
+            if (b1 != null) addCell(a, actions, b1);
+            if (b2 != null) addCell(a, actions, b2);
+        }
         if (actions.getChildCount() > 0) {
             LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, -2);
             ap.topMargin = dp(a, 8);
@@ -295,6 +313,8 @@ public final class PopupManager {
                             dialog.setCancelable(true);
                             dialog.setCanceledOnTouchOutside(true);
                             root.removeView(verifyArea);
+                            verify.setVisibility(View.INVISIBLE);
+                            verify.setEnabled(false);
                         }
                         else code.setError("验证码错误");
                     });
