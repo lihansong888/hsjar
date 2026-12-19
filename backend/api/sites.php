@@ -9,7 +9,7 @@ if ($method!=='GET' && $method!=='HEAD' && $method!=='POST') {
     json_out(['ok'=>false,'error'=>'method_not_allowed'],405);
 }
 
-// Address in the app: https://host/backend/api/sites.php;pk;<key>
+// Address in the app: https://host/backend/api/sites.php
 $key=trim(setting('config_key',''));
 if (!preg_match('/^[A-Za-z0-9]{1,16}$/',$key)) json_out(['ok'=>false,'error'=>'config_key_not_set'],503);
 $config=json_decode(setting('tvbox_config_json',''));
@@ -27,13 +27,14 @@ foreach($config->sites as $site){
 usort($sites,function($a,$b)use($order){return ($order[(string)($a->key??'')]??9999)<=>($order[(string)($b->key??'')]??9999);});
 $config->sites=$sites;
 $json=json_encode($config,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_PRESERVE_ZERO_FRACTION);
-$k16=str_pad($key,16,"\0");
-// The app treats data starting with "2423" as a different format; avoid that rare collision.
-for($i=0;$i<8;$i++){
-    $hex=strtoupper(bin2hex((string)openssl_encrypt($json,'aes-128-ecb',$k16,OPENSSL_RAW_DATA)));
-    if($hex!==''&&strncmp($hex,'2423',4)!==0)break;
-    $json.=' ';
-}
+// FongMi/TVBox "embedded key" format: hex("$#key#$") + hex(AES-128-CBC ciphertext) + hex(13-char iv).
+// The app reads the key and iv out of the data itself, so the address needs no ";pk;key" suffix.
+$key=strtolower($key);
+$pad=function(string $v):string{return $v.substr('0000000000000000',strlen($v));};
+$chars='abcdefghijklmnopqrstuvwxyz0123456789';$iv='';
+for($i=0;$i<13;$i++)$iv.=$chars[random_int(0,35)];
+$cipher=(string)openssl_encrypt($json,'aes-128-cbc',$pad($key),OPENSSL_RAW_DATA,$pad($iv));
+$hex=strtoupper(bin2hex('$#'.$key.'#$').bin2hex($cipher).bin2hex($iv));
 http_response_code(200);
 header('Content-Type: text/plain; charset=utf-8');
 header('Cache-Control: no-store');
