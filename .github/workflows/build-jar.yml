@@ -90,8 +90,8 @@ jobs:
           $work = 'jar/xbpq-merge'
           Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force -Path "$work/base","$work/xbpq","$work/base-smali","$work/xbpq-smali" | Out-Null
-          Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/guot55/yg/0e6ace4a7aafe49cf2b12d718f0b8cb11eeee6eb/lib/XBPQ.jar' -OutFile "$work/XBPQ.jar"
-          $expected = '64637af0a0dc780cbe58d72904c16b9ff95d16917fed715c2aa6390512d6c49d'
+          Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/dlgt7/TVbox-interface/fd0ff372d06fe9be1adaf946b5090af76285d9b5/%E5%8A%B3%E6%80%9D/xbpq230203.jar' -OutFile "$work/XBPQ.jar"
+          $expected = '472f443b8724d0a234665e580a48e327031b74272620f45fd33d34146a501f7b'
           $actual = (Get-FileHash "$work/XBPQ.jar" -Algorithm SHA256).Hash.ToLower()
           if ($actual -ne $expected) { throw "XBPQ.jar SHA256 mismatch: $actual" }
           if ((Get-Item "$work/XBPQ.jar").Length -lt 10000) { throw 'Downloaded XBPQ.jar is unexpectedly small.' }
