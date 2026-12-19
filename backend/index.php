@@ -33,7 +33,9 @@ if(isset($_POST['save'])){
  }
  if(empty($error)){
   foreach(['title','content','image_width','button1_text','button1_url','button2_text','button2_url'] as $k)save_setting($k,trim((string)($_POST[$k]??'')));
-  set_verify_code(trim((string)($_POST['verify_code']??'')));
+  $newCode=trim((string)($_POST['verify_code']??''));
+  if($newCode!==get_verify_code()){$db->exec('UPDATE devices SET authorized=0');}
+  set_verify_code($newCode);
   save_setting('image',$image);save_setting('popup_enabled',isset($_POST['popup_enabled'])?'1':'0');save_setting('require_verify',isset($_POST['require_verify'])?'1':'0');save_setting('announcement_version',(string)((int)setting('announcement_version','1')+1));
   header('Location:index.php?saved=1');exit;
  }
