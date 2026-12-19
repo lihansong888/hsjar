@@ -306,7 +306,7 @@ public final class PopupManager {
         if (mustVerifyNow) {
             verifyArea.addView(code, new LinearLayout.LayoutParams(-1, -2));
             LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(-1, -2);
-            vp.topMargin = dp(a, land ? 8 : 14);
+            vp.topMargin = dp(a, land ? 18 : 22);
             root.addView(verifyArea, vp);
         }
 
