@@ -13,7 +13,6 @@ $cfg=json_decode($configText,true);
 if (!is_array($cfg)) $cfg=[];
 $enabled=json_decode(setting('tvbox_site_enabled','{}'),true); if(!is_array($enabled))$enabled=[];
 $order=json_decode(setting('tvbox_site_order','{}'),true); if(!is_array($order))$order=[];
-$permissions=json_decode(setting('tvbox_device_permissions','{}'),true); if(!is_array($permissions))$permissions=[];
 $globalOn=setting('tvbox_global_enabled','1')==='1';
 if($_SERVER['REQUEST_METHOD']==='POST'){
  if(!isset($_POST['csrf'])||!hash_equals($_SESSION['hsjar_csrf'],(string)$_POST['csrf'])){http_response_code(403);exit('请求已过期，请刷新页面重试');}
@@ -31,16 +30,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   save_setting('tvbox_global_enabled',isset($_POST['global_enabled'])?'1':'0');
   $newKey=trim((string)($_POST['config_key']??''));
   if($newKey===''||preg_match('/^[A-Za-z0-9]{1,16}$/',$newKey))save_setting('config_key',$newKey);else $error='加密密钥只能是 1-16 位字母或数字，密钥未修改。';
-  $permsIn=$_POST['device_sites']??[];if(!is_array($permsIn))$permsIn=[];
-  $devices=$db->query('SELECT id FROM devices')->fetchAll(PDO::FETCH_COLUMN);
-  foreach($devices as $deviceId){$list=$permsIn[$deviceId]??[];$permissions[$deviceId]=is_array($list)?array_values(array_unique(array_map('strval',$list))):[];}
-  save_setting('tvbox_device_permissions',json_encode($permissions,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES));
   header('Location:interfaces.php?saved=1');exit;
  }
 }
 $sites=$cfg['sites']??[];
 if(is_array($sites)){usort($sites,function($a,$b)use($order){$ka=(string)($a['key']??'');$kb=(string)($b['key']??'');return ($order[$ka]??9999)<=>($order[$kb]??9999);});}
-$devices=$db->query('SELECT id,authorized,last_seen FROM devices ORDER BY last_seen DESC')->fetchAll(PDO::FETCH_ASSOC);
 ?><!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HSJAR 接口管理</title><style>
 *{box-sizing:border-box}body{font:14px system-ui,"Microsoft YaHei",Arial;background:#f3f5f9;color:#202633;margin:0;padding:16px}.wrap{max-width:1100px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.top a{color:#1769d2;text-decoration:none}.card{background:#fff;border:1px solid #e8ebf0;border-radius:13px;padding:18px;margin:14px 0}textarea{width:100%;min-height:230px;padding:12px;border:1px solid #d6dce6;border-radius:8px;font:13px/1.5 monospace}.hint{color:#788292;font-size:12px;margin:7px 0}.btn{padding:10px 18px;border:0;border-radius:8px;background:#1769d2;color:white;cursor:pointer}.toggle{display:flex;align-items:center;gap:8px;margin:12px 0;font-weight:600}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:650px}td,th{text-align:left;padding:9px 8px;border-bottom:1px solid #eee}input[type=number]{width:68px;padding:6px;border:1px solid #ddd;border-radius:6px}.sitecheck{white-space:nowrap}.device{border:1px solid #e7eaf0;border-radius:9px;padding:12px;margin:10px 0}.perms{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:10px}.perms label{font-size:12px}.back{display:inline-block;margin-right:14px}@media(max-width:650px){body{padding:9px}.card{padding:12px}}
 </style></head><body><div class="wrap"><div class="top"><h2>HSJAR · 接口管理</h2><div><a class="back" href="index.php">返回后台</a><a href="index.php?logout=1">退出登录</a></div></div>
@@ -56,6 +50,4 @@ $devices=$db->query('SELECT id,authorized,last_seen FROM devices ORDER BY last_s
 <?php foreach($sites as $site):if(!is_array($site))continue;$key=(string)($site['key']??'');if($key==='')continue;$on=$enabled[$key]??true;?>
 <tr><td class="sitecheck"><input type="checkbox" name="site_enabled[<?=eh($key)?>]" value="1" <?=$on?'checked':''?>></td><td><?=eh($site['name']??$key)?></td><td><?=eh($key)?></td><td><?=eh($site['api']??'')?></td><td><input type="number" min="0" name="site_order[<?=eh($key)?>]" value="<?=eh($order[$key]??9999)?>"></td></tr>
 <?php endforeach;?><?php if(!$sites):?><tr><td colspan="5">请先粘贴完整配置并保存，站点列表会自动读取 sites 数组。</td></tr><?php endif;?></table></div></section>
-<section class="card"><h3>设备站点权限（<?=count($devices)?> 台设备）</h3><div class="hint">每台设备勾选允许使用的站点。新设备默认不限制站点；保存后，未勾选的站点将不会下发给该设备。</div>
-<?php foreach($devices as $d):$did=$d['id'];$allow=$permissions[$did]??array_map(fn($s)=>(string)($s['key']??''),$sites);?><div class="device"><strong><?=eh($did)?></strong>　<?=((int)$d['authorized']===1?'已授权':'待授权')?>　<small><?=eh($d['last_seen'])?></small><div class="perms"><?php foreach($sites as $site):if(!is_array($site))continue;$key=(string)($site['key']??'');if($key==='')continue;?><label><input type="checkbox" name="device_sites[<?=eh($did)?>][]" value="<?=eh($key)?>" <?=in_array($key,$allow,true)?'checked':''?>> <?=eh($site['name']??$key)?></label><?php endforeach;?></div></div><?php endforeach;?><?php if(!$devices):?><p>暂无设备记录，设备首次连接后会显示在这里。</p><?php endif;?></section>
 <button class="btn" type="submit">保存接口设置</button></form></div></body></html>
