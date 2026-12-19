@@ -178,12 +178,35 @@ public final class PopupManager {
         catch (Exception ignored) {}
     }
 
+    // Flat button: no fill. Focus/press (TV remote, touch) shows a light highlight.
+    private static void flat(Button b) {
+        GradientDrawable normal = new GradientDrawable();
+        normal.setColor(Color.TRANSPARENT);
+        normal.setCornerRadius(12);
+        GradientDrawable active = new GradientDrawable();
+        active.setColor(0x221769D2);
+        active.setCornerRadius(12);
+        active.setStroke(2, 0xFF1769D2);
+        android.graphics.drawable.StateListDrawable sl = new android.graphics.drawable.StateListDrawable();
+        sl.addState(new int[]{android.R.attr.state_focused}, active);
+        sl.addState(new int[]{android.R.attr.state_pressed}, active);
+        sl.addState(new int[]{}, normal);
+        b.setBackground(sl);
+        b.setTextColor(0xFF1769D2);
+        b.setAllCaps(false);
+        if (android.os.Build.VERSION.SDK_INT >= 21) {
+            b.setStateListAnimator(null);
+            b.setElevation(0f);
+        }
+    }
+
     private static Button makeButton(Activity a, JSONObject cfg, String textKey, String urlKey) {
         String label = cfg.optString(textKey, "").trim();
         String url = cfg.optString(urlKey, "");
         if (label.length() == 0) return null;
         Button button = new Button(a);
         button.setText(label);
+        flat(button);
         button.setOnClickListener(v -> openUrl(a, url));
         return button;
     }
@@ -265,6 +288,7 @@ public final class PopupManager {
         code.setHint("请输入验证码");
         Button verify = new Button(a);
         verify.setText("验证并继续");
+        flat(verify);
         final boolean mustVerifyNow = need && !authorized;
         if (mustVerifyNow) {
             verifyArea.addView(code, new LinearLayout.LayoutParams(-1, -2));
