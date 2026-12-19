@@ -29,6 +29,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   save_setting('tvbox_site_enabled',json_encode($enabled,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES));
   save_setting('tvbox_site_order',json_encode($order,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES));
   save_setting('tvbox_global_enabled',isset($_POST['global_enabled'])?'1':'0');
+  $newKey=trim((string)($_POST['config_key']??''));
+  if($newKey===''||preg_match('/^[A-Za-z0-9]{1,16}$/',$newKey))save_setting('config_key',$newKey);else $error='加密密钥只能是 1-16 位字母或数字，密钥未修改。';
   $permsIn=$_POST['device_sites']??[];if(!is_array($permsIn))$permsIn=[];
   $devices=$db->query('SELECT id FROM devices')->fetchAll(PDO::FETCH_COLUMN);
   foreach($devices as $deviceId){$list=$permsIn[$deviceId]??[];$permissions[$deviceId]=is_array($list)?array_values(array_unique(array_map('strval',$list))):[];}
@@ -47,6 +49,9 @@ $devices=$db->query('SELECT id,authorized,last_seen FROM devices ORDER BY last_s
 <section class="card"><h3>TVBox 完整配置</h3><textarea name="tvbox_config" placeholder="将完整 TVBox JSON 配置粘贴到这里，必须包含 sites 数组。"><?=eh($configText)?></textarea><div class="hint">保留配置中的 spider、wallpaper、lives、sites、parses、rules、ijk、ads 等字段。首次使用请先粘贴完整配置并保存；JSON 必须是标准格式。</div>
 <label class="toggle"><input type="checkbox" name="global_enabled" <?=$globalOn?'checked':''?>> 全局接口启用</label>
 </section>
+<section class="card"><h3>公开加密接口</h3><label>加密密钥（1-16 位字母或数字，留空则不提供公开接口）<input name="config_key" maxlength="16" pattern="[A-Za-z0-9]{1,16}" value="<?=eh(setting('config_key',''))?>" autocomplete="off"></label>
+<?php $ck=setting('config_key','');?><?php if($ck!==''):?><div class="hint" style="margin-top:10px">软件里填写的配置地址（所有人共用）：<br><b><?=eh('https://'.($_SERVER['HTTP_HOST']??'').'/backend/api/sites.php;pk;'.$ck)?></b></div><?php endif;?>
+<div class="hint">配置内容经 AES 加密后下发，用浏览器打开地址只能看到乱码；地址里的 <code>;pk;密钥</code> 是软件解密用的，别人拿到完整地址仍然可以解开，请不要公开发布。更换密钥后，旧地址立即失效。</div></section>
 <section class="card"><h3>站点独立管理（<?=count($sites)?> 个）</h3><div class="hint">取消勾选即可停用单个站点；排序数字越小越靠前。站点 key 作为唯一标识。</div><div class="tablewrap"><table><tr><th>启用</th><th>站点名称</th><th>Key</th><th>接口地址</th><th>排序</th></tr>
 <?php foreach($sites as $site):if(!is_array($site))continue;$key=(string)($site['key']??'');if($key==='')continue;$on=$enabled[$key]??true;?>
 <tr><td class="sitecheck"><input type="checkbox" name="site_enabled[<?=eh($key)?>]" value="1" <?=$on?'checked':''?>></td><td><?=eh($site['name']??$key)?></td><td><?=eh($key)?></td><td><?=eh($site['api']??'')?></td><td><input type="number" min="0" name="site_order[<?=eh($key)?>]" value="<?=eh($order[$key]??9999)?>"></td></tr>
